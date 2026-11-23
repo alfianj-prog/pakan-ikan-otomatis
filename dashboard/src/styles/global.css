@@ -1,0 +1,203 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: "Commissioner", sans-serif;
+  line-height: 1.5;
+  min-height: 100dvh;
+}
+
+:focus-visible {
+  outline: 2px solid #00685F;
+  outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline-color: #6BD8CB;
+}
+
+input,
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+a {
+  text-decoration: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #BCC9C6;
+  border-radius: 3px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #3D4947;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+@keyframes pulse-gentle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.animate-pulse-gentle {
+  animation: pulse-gentle 2.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #00685F 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2s ease-in-out infinite;
+}
+
+.dark .animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #6BD8CB 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2s ease-in-out infinite;
+}
+
+@keyframes water-wave {
+  0% { d: path("M0,60 Q40,45 80,55 T160,50 T240,55 T320,48 V100 H0 Z"); }
+  25% { d: path("M0,55 Q40,50 80,48 T160,55 T240,50 T320,52 V100 H0 Z"); }
+  50% { d: path("M0,50 Q40,55 80,52 T160,48 T240,53 T320,55 V100 H0 Z"); }
+  75% { d: path("M0,52 Q40,48 80,55 T160,52 T240,48 T320,50 V100 H0 Z"); }
+  100% { d: path("M0,60 Q40,45 80,55 T160,50 T240,55 T320,48 V100 H0 Z"); }
+}
+
+@keyframes water-wave-2 {
+  0% { d: path("M0,65 Q40,55 80,60 T160,55 T240,60 T320,52 V100 H0 Z"); }
+  25% { d: path("M0,58 Q40,60 80,55 T160,62 T240,55 T320,58 V100 H0 Z"); }
+  50% { d: path("M0,55 Q40,62 80,58 T160,55 T240,60 T320,62 V100 H0 Z"); }
+  75% { d: path("M0,60 Q40,55 80,62 T160,58 T240,55 T320,55 V100 H0 Z"); }
+  100% { d: path("M0,65 Q40,55 80,60 T160,55 T240,60 T320,52 V100 H0 Z"); }
+}
+
+.water-wave-1 { animation: water-wave 6s ease-in-out infinite; }
+.water-wave-2 { animation: water-wave-2 7s ease-in-out infinite; }
+
+@keyframes float-up {
+  0% { transform: translateY(0) scale(1); opacity: 0.4; }
+  100% { transform: translateY(-30px) scale(0.4); opacity: 0; }
+}
+
+.animate-bubble {
+  animation: float-up 3s ease-in infinite;
+}
+
+@keyframes glow-ring {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 6px #00685F; opacity: 0.15; }
+}
+
+@keyframes glow-ring-dark {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 6px #6BD8CB; opacity: 0.15; }
+}
+
+.glow-ring {
+  animation: glow-ring 2.5s ease-in-out infinite;
+}
+
+.dark .glow-ring {
+  animation: glow-ring-dark 2.5s ease-in-out infinite;
+}
+
+@keyframes progress-indeterminate {
+  0% { left: -40%; width: 40%; }
+  50% { left: 100%; width: 20%; }
+  100% { left: -40%; width: 40%; }
+}
+
+@keyframes line-draw {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+
+.animate-line-draw {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: line-draw 1.5s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-gentle,
+  .animate-shimmer,
+  .animate-bubble,
+  .glow-ring,
+  .animate-line-draw {
+    animation: none;
+  }
+  .water-wave-1,
+  .water-wave-2 {
+    animation: none;
+  }
+  .gauge-needle {
+    transition: none !important;
+  }
+}

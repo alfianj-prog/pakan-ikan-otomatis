@@ -1,0 +1,72 @@
+{
+  "devices": {
+    "main": {
+      "status": {
+        "lastSeen": 1732168800000,
+        "epoch": 1732168800,
+        "uptime": 3600,
+        "ssid": "Kolam-Utama",
+        "ip": "192.168.1.42",
+        "stage": "STANDBY",
+        "weight": 150,
+        "extra": 0,
+        "feed_busy": false,
+        "feed_target": 200,
+        "done_ago": 1800,
+        "last_feed": "150g",
+        "temp": 27.4,
+        "temp_ok": true,
+        "temp_state": 0,
+        "ph": 7.12,
+        "ph_ok": true,
+        "ph_v": 1.64,
+        "ph_state": 0,
+        "ph_min": 6.5,
+        "ph_max": 8.5,
+        "t_min": 24,
+        "t_max": 30,
+        "stab_need": 60,
+        "valve_max_s": 2400,
+        "valve": 0,
+        "valve_want": 0,
+        "valve_s": 0,
+        "appr": 0,
+        "appr_id": 0,
+        "appr_left": 0,
+        "incident": false,
+        "stable_s": 0,
+        "muted": false,
+        "sys_level": 1,
+        "sys_text": ""
+      },
+      "config": {
+        "settings": {
+          "phMin": 6.5,
+          "phMax": 8.5,
+          "phHy": 0.3,
+          "tMin": 24.0,
+          "tMax": 30.0,
+          "tHy": 1.0,
+          "stableSec": 60,
+          "valveMaxMin": 40,
+          "apprMin": 5,
+          "alertDelaySec": 30,
+          "realertMin": 15,
+          "buzzer": true
+        },
+        "schedule": [
+          { "t": "07:00", "g": 200, "e": true },
+          { "t": "17:00", "g": 200, "e": true }
+        ]
+      },
+      "history": {
+        "-O9A_dummy1": { "ts": 1732168680, "t": 27.2, "p": 7.10 },
+        "-O9A_dummy2": { "ts": 1732168800, "t": 27.4, "p": 7.12 }
+      },
+      "logs": {
+        "-O9L_dummy1": { "e": 1732168800, "m": "Perangkat terhubung" },
+        "-O9L_dummy2": { "e": 1732168200, "m": "Pakan 150g selesai" }
+      }
+    }
+  }
+}

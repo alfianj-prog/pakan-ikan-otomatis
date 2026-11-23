@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "devices": {
+      "main": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "commands": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          "$commandId": {
+            ".validate": "newData.hasChildren(['type', 'createdAt'])"
+          }
+        },
+        "results": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}
