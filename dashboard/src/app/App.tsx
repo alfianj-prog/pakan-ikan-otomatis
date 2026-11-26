@@ -32,7 +32,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { uid, loading } = useAuthStore()
 
   if (loading) return <PageFallback />
-  if (!uid && !IS_SIM) return <Navigate to="/login" replace />
+  if (!uid) return <Navigate to="/login" replace />
   return <>{children}</>
 }
 

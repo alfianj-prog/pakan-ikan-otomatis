@@ -18,6 +18,31 @@ body {
   min-height: 100dvh;
 }
 
+:root {
+  --text: #0F172A;
+  --text-muted: #1E293B;
+  --surface: #FFFFFF;
+  --surface-low: #F1F5F9;
+  --border: #94A3B8;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.1);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+}
+
+.dark {
+  --text: #DEE4E1;
+  --text-muted: #BCC9C6;
+  --surface: #171D1C;
+  --surface-low: #0A0F0E;
+  --border: #3D4947;
+  --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
 :focus-visible {
   outline: 2px solid #00685F;
   outline-offset: 2px;

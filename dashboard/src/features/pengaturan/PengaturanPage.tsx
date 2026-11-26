@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useConfig } from '../../hooks/useConfig'
 import { useThemeStore } from '../../stores/themeStore'
@@ -7,6 +7,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { sendCommand, getSuccessToast } from '../../lib/commands'
 import { signOut } from 'firebase/auth'
 import { auth } from '../../lib/firebase'
+import { Icon } from '../../components/Icon'
 import type { DeviceStatus } from '../../types/database'
 import type { ThemeMode } from '../../types/theme'
 
@@ -23,6 +24,7 @@ const stagger = {
 }
 
 export default function PengaturanPage() {
+  const navigate = useNavigate()
   const { status, connected } = useOutletContext<{ status: DeviceStatus; connected: boolean }>()
   const { settings } = useConfig()
   const { mode, setMode } = useThemeStore()
@@ -84,10 +86,15 @@ export default function PengaturanPage() {
   }
 
   async function handleLogout() {
-    if (!IS_SIM) {
-      await signOut(auth)
+    try {
+      if (!IS_SIM) {
+        await signOut(auth)
+      }
+    } catch (e) {
+      console.error(e)
     }
     setUser(null, null)
+    navigate('/login', { replace: true })
   }
 
   const themeButtons: { label: string; value: ThemeMode }[] = [
@@ -212,9 +219,10 @@ export default function PengaturanPage() {
             whileTap={{ scale: 0.97 }}
             type="button"
             onClick={handleLogout}
-            className="min-h-[44px] px-gutter-lg rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-bad dark:text-dark-error hover:bg-bad-soft transition-colors duration-state-change"
+            className="inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-lg rounded border border-bad/30 dark:border-dark-error/30 font-label text-label-lg text-bad dark:text-dark-error bg-bad-soft/20 dark:bg-dark-error-container/20 hover:bg-bad-soft/50 dark:hover:bg-dark-error-container/40 transition-colors duration-state-change"
           >
-            Keluar
+            <Icon name="logout" className="text-[18px]" />
+            <span>Keluar (Log Out)</span>
           </motion.button>
         </footer>
       </motion.article>

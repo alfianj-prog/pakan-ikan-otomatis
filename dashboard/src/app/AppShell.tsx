@@ -1,5 +1,8 @@
-import { Outlet, NavLink, useLocation } from 'react-router-dom'
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { signOut } from 'firebase/auth'
+import { auth } from '../lib/firebase'
+import { useAuthStore } from '../stores/authStore'
 import { useStatus } from '../hooks/useStatus'
 import { usePresence } from '../hooks/usePresence'
 import { useClock } from '../hooks/useClock'
@@ -44,6 +47,18 @@ export function AppShell() {
   const clock = useClock(status.epoch)
   const { resolved, toggleTheme } = useThemeStore()
   const location = useLocation()
+  const navigate = useNavigate()
+  const { setUser } = useAuthStore()
+
+  async function handleLogout() {
+    try {
+      await signOut(auth)
+    } catch (e) {
+      console.error(e)
+    }
+    setUser(null, null)
+    navigate('/login', { replace: true })
+  }
 
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Pakan Ikan'
 
@@ -83,6 +98,19 @@ export function AppShell() {
             ))}
           </nav>
         </div>
+
+        {/* Sidebar Bottom: Logout Button */}
+        <div className="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Keluar / Logout"
+            className="flex items-center justify-center lg:justify-start gap-gutter-md min-h-[44px] px-gutter-sm lg:px-gutter-md rounded text-bad dark:text-dark-error hover:bg-bad-soft/30 dark:hover:bg-dark-error-container/30 transition-colors duration-state-change font-label text-label-lg"
+          >
+            <Icon name="logout" />
+            <span className="hidden lg:inline">Keluar</span>
+          </button>
+        </div>
       </aside>
 
       {/* Main Workspace */}
@@ -107,16 +135,27 @@ export function AppShell() {
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Ganti tema"
+                title="Ganti tema"
                 className="inline-flex items-center justify-center w-[44px] h-[44px] rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <Icon name={resolved === 'dark' ? 'light_mode' : 'dark_mode'} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Keluar / Logout"
+                title="Keluar / Logout"
+                className="inline-flex items-center justify-center w-[44px] h-[44px] rounded border border-bad/30 dark:border-dark-error/30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-bad dark:text-dark-error transition-colors duration-state-change hover:bg-bad-soft dark:hover:bg-dark-error-container/40"
+              >
+                <Icon name="logout" />
               </button>
             </div>
           </div>
         </header>
 
         {/* Main Content */}
-        <main className={`flex-1 px-gutter-md sm:px-gutter-lg py-gutter-lg ${!connected ? 'opacity-60' : ''}`}>
+        <main className="flex-1 px-gutter-md sm:px-gutter-lg py-gutter-lg">
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 8 }}
