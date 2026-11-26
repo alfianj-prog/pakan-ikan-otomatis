@@ -59,5 +59,6 @@ export function getSuccessToast(type: CommandType, payload: Record<string, unkno
     case 'valve_off': return 'Valve ditutup'
     case 'valve_cancel': return 'Dibatalkan'
     case 'mute': return 'Alarm dibisukan'
+    case 'time': return 'Waktu alat disinkronkan'
   }
 }

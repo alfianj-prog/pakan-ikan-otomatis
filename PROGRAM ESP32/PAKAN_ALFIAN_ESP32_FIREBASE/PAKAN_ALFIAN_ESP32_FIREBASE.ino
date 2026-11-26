@@ -1270,6 +1270,22 @@ CmdResult execCommand(const String &type, FirebaseJson &payload) {
         r.ok = true;
       }
     }
+  } else if (type == "time") {
+    FirebaseJsonData d;
+    double ep = 0;
+    if (payload.get(d, "epoch")) ep = d.doubleValue;
+    else if (payload.get(d, "e")) ep = d.doubleValue;
+    if (ep > 100000000000.0) ep = ep / 1000.0;
+    if (ep > 1700000000.0) {
+      struct timeval tvv;
+      tvv.tv_sec = (time_t)ep;
+      tvv.tv_usec = 0;
+      settimeofday(&tvv, NULL);
+      addLogf("Waktu disinkronkan dari web: %lu", (unsigned long)ep);
+      r.ok = true;
+    } else {
+      r.err = "epoch tidak valid";
+    }
   } else {
     r.err = "perintah tidak dikenal";
   }

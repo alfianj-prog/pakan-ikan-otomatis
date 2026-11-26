@@ -88,6 +88,7 @@ export type CommandType =
   | 'valve_off'
   | 'valve_cancel'
   | 'mute'
+  | 'time'
 
 export interface Command {
   type: CommandType

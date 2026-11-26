@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { signOut } from 'firebase/auth'
@@ -47,6 +48,18 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { setUser } = useAuthStore()
+
+  // Sinkronkan waktu realtime ke ESP32 jika belum tersinkron
+  useEffect(() => {
+    if (!connected) return
+    const nowSec = Math.floor(Date.now() / 1000)
+    if (!status.epoch || Math.abs(nowSec - status.epoch) > 60) {
+      sendCommand({
+        type: 'time',
+        payload: { epoch: nowSec },
+      })
+    }
+  }, [connected, status.epoch])
 
   async function handleLogout() {
     window.dispatchEvent(
@@ -160,9 +173,12 @@ export function AppShell() {
 
               <ConnectionBadge connected={connected} />
 
-              <div className="px-2 py-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+              <div className="px-2 py-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-1">
                 <span className="font-mono text-[11px] sm:text-mono-sm font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
                   {clock}
+                </span>
+                <span className="font-mono text-[9px] sm:text-[10px] text-light-primary dark:text-dark-primary font-bold">
+                  WIB
                 </span>
               </div>
 
