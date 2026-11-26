@@ -51,7 +51,7 @@ const unsigned long WIFI_RETRY_MS = 10000UL;
 #define FIREBASE_PLACEHOLDER_EMAIL "EMAIL_USER_FIREBASE_ANDA"
 
 const unsigned long FB_STATUS_INTERVAL_MS = 3000UL;
-const unsigned long FB_CMD_INTERVAL_MS = 1000UL;
+const unsigned long FB_CMD_INTERVAL_MS = 350UL; // Cek perintah web setiap 350ms agar respon sangat cepat
 const unsigned long FB_BACKOFF_MS = 5000UL;
 const double FB_CMD_MAX_AGE_MS = 30000.0;
 const int FB_TIMEOUT_SOCKET_MS = 3000;
@@ -1357,10 +1357,17 @@ void firebaseLoop() {
   }
   if (!Firebase.ready()) return;
   if (millis() < fbBackoffUntil) return;
-  for (uint8_t i = 0; i < FB_TASK_COUNT; i++) {
-    uint8_t k = (fbTurn + i) % FB_TASK_COUNT;
+
+  // 1. Selalu prioritaskan cek dan eksekusi perintah web agar langsung merespon seketika
+  if (fbTaskCommands()) {
+    lastFbStatusMs = 0; // Langsung trigger pengiriman status terbaru
+  }
+
+  // 2. Jalankan tugas telemetri latar belakang secara bergantian (Config, Status, Log)
+  for (uint8_t i = 0; i < 3; i++) {
+    uint8_t k = (fbTurn + i) % 3;
     if (runFbTask(k)) {
-      fbTurn = (k + 1) % FB_TASK_COUNT;
+      fbTurn = (k + 1) % 3;
       return;
     }
   }

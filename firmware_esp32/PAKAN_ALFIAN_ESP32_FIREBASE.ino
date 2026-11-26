@@ -1,17 +1,3 @@
-/*
- * SISTEM PAKAN IKAN OTOMATIS & MONITORING KUALITAS AIR (ESP32)
- * TERHUBUNG DENGAN FIREBASE REALTIME DATABASE & DASHBOARD VERCEL
- *
- * Fitur:
- * - Monitoring Sensor Suhu DS18B20 & pH Sensor
- * - Dispenser Pakan (Servo 1, Servo 2, Motor Pelempar DC)
- * - Kontrol Katup Air (Solenoid Valve via Relay) & Alarm Buzzer
- * - Layar OLED SH1106 I2C (128x64)
- * - Sinkronisasi Waktu NTP (WIB)
- * - Realtime Database Firebase (Dua arah: Telemetri Status & Eksekusi Perintah Web)
- * - Web Server Lokal (Fallback)
- */
-
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -26,9 +12,6 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <ESP32Servo.h>
-
-// ==================== LIBRARY FIREBASE ====================
-// Wajib install library: "Firebase ESP Client" by Mobizt melalui Arduino Library Manager
 #include <Firebase_ESP_Client.h>
 #include <addons/TokenHelper.h>
 #include <addons/RTDBHelper.h>
@@ -39,7 +22,6 @@
   const char DASHBOARD_HTML[] PROGMEM = "<h1>Pakan Ikan Otomatis</h1><p>Gunakan dashboard online di Vercel.</p>";
 #endif
 
-// ==================== PIN DEFINITIONS ====================
 #define PIN_MOTOR_IN4 4
 #define PIN_SERVO1 13
 #define PIN_HX_DT 18
@@ -56,30 +38,28 @@
 
 #define BUZZER_ACTIVE_HIGH true
 
-// ==================== WIFI & FIREBASE CONFIG ====================
-const char* WIFI_SSID = "realme 5 Pro"; // Ganti dengan nama WiFi Anda
-const char* WIFI_PASS = "12344321";     // Ganti dengan password WiFi Anda
+const char* WIFI_SSID = "realme 5 Pro";
+const char* WIFI_PASS = "12344321";
 const char* MDNS_NAME = "pakanikan";
 const unsigned long WIFI_BOOT_TIMEOUT_MS = 12000UL;
 const unsigned long WIFI_RETRY_MS = 10000UL;
 
 #define FIREBASE_HOST "https://pakan-ikan-otomatis-ecde3-default-rtdb.asia-southeast1.firebasedatabase.app"
 #define FIREBASE_API_KEY "AIzaSyBFHsVKfFtWnumDsZb7ji2Xcy74-lBKxFI"
-
-// PENTING: Masukkan Email & Password akun yang Anda buat di tab Firebase Authentication > Users
 #define FIREBASE_USER_EMAIL "admin@kolam.id"
 #define FIREBASE_USER_PASS  "admin123"
+#define FIREBASE_PLACEHOLDER_EMAIL "EMAIL_USER_FIREBASE_ANDA"
 
-// Objek Firebase
-FirebaseData fbdo;
-FirebaseData fbdoCmd;
-FirebaseAuth fbAuth;
-FirebaseConfig fbConfig;
-bool fbReady = false;
-unsigned long lastFbStatusMs = 0;
-const unsigned long FB_STATUS_INTERVAL_MS = 3000UL; // Kirim status setiap 3 detik
+const unsigned long FB_STATUS_INTERVAL_MS = 3000UL;
+const unsigned long FB_CMD_INTERVAL_MS = 350UL; // Cek perintah web setiap 350ms agar respon sangat cepat
+const unsigned long FB_BACKOFF_MS = 5000UL;
+const double FB_CMD_MAX_AGE_MS = 30000.0;
+const int FB_TIMEOUT_SOCKET_MS = 3000;
+const int FB_TIMEOUT_SSL_MS = 5000;
+const int FB_TIMEOUT_RESPONSE_MS = 3000;
+const int FBQ_N = 16;
+const uint8_t FB_TASK_COUNT = 4;
 
-// ==================== PARAMETER & KONSTANTA ====================
 const float PH_VOLT_MIN = 0.10f;
 const float PH_VOLT_MAX = 3.20f;
 const unsigned long PH_READ_MS = 1000UL;
@@ -88,9 +68,8 @@ const unsigned long TEMP_REQ_MS = 2000UL;
 const unsigned long TEMP_READ_DELAY_MS = 800UL;
 const unsigned long TEMP_STALE_MS = 8000UL;
 const unsigned long SENSOR_FAULT_MS = 15000UL;
-const unsigned long VALVE_HARD_MS = 2400000UL; // 40 menit max
+const unsigned long VALVE_HARD_MS = 2400000UL;
 
-const float CAL_DEFAULT = 205.0f;
 const int S1_TUTUP = 80;
 const int S1_BUKA = 50;
 const int S2_TUTUP = 180;
@@ -100,7 +79,6 @@ const unsigned long SERVO2_BUKA_MS = 3000UL;
 const unsigned long DURASI_MOTOR = 5000UL;
 const unsigned long STABIL_HOLD_MS = 1000UL;
 const unsigned long FINISH_HOLD_MS = 1000UL;
-const float TARGET_DEFAULT = 200.0f;
 const float TARGET_MAX = 1000.0f;
 
 const int SCHED_WINDOW_MIN = 15;
@@ -110,7 +88,6 @@ const unsigned long HIST_INTERVAL_MS = 120000UL;
 const int HIST_N = 360;
 const int LOG_N = 40;
 
-// ==================== STRUCTS & OBJEK ====================
 Preferences prefs;
 WebServer server(80);
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
@@ -118,6 +95,12 @@ OneWire oneWire(PIN_DS18B20);
 DallasTemperature ds(&oneWire);
 Servo servo1;
 Servo servo2;
+
+FirebaseData fbdoCmd;
+FirebaseData fbdoStatus;
+FirebaseData fbdoWrite;
+FirebaseAuth fbAuth;
+FirebaseConfig fbConfig;
 
 struct Settings {
   float phMin;
@@ -144,6 +127,30 @@ struct Sched {
 struct LogEntry {
   uint32_t e;
   char m[56];
+};
+
+struct HistPoint {
+  uint32_t ts;
+  float t;
+  float p;
+};
+
+struct CmdResult {
+  bool ok = false;
+  bool cal = false;
+  const char* err = "";
+  float v = 0.0f;
+  float slope = 0.0f;
+  float offset = 0.0f;
+};
+
+enum FeedState {
+  FEED_IDLE,
+  FEED_FILL,
+  FEED_WAIT_STABLE,
+  FEED_DUMP_OPEN,
+  FEED_MOTOR_RUN,
+  FEED_FINISH
 };
 
 Settings S;
@@ -193,15 +200,6 @@ bool apprRunning = false;
 bool apprCancelled = false;
 unsigned long apprStart = 0;
 
-enum FeedState {
-  FEED_IDLE,
-  FEED_FILL,
-  FEED_WAIT_STABLE,
-  FEED_DUMP_OPEN,
-  FEED_MOTOR_RUN,
-  FEED_FINISH
-};
-
 FeedState feedState = FEED_IDLE;
 unsigned long feedT0 = 0;
 unsigned long fillDurationMs = 0;
@@ -225,6 +223,22 @@ int histHead = 0;
 int histCount = 0;
 unsigned long histLast = 0;
 
+LogEntry fbq[FBQ_N];
+int fbqHead = 0;
+int fbqCount = 0;
+HistPoint fbHist;
+bool fbHistPending = false;
+
+bool fbBegun = false;
+bool fbDisabled = false;
+bool fbConfigPending = true;
+uint8_t fbConfigStep = 0;
+unsigned long fbBackoffUntil = 0;
+unsigned long lastFbStatusMs = 0;
+unsigned long lastFbCmdMs = 0;
+uint8_t fbTurn = 0;
+String lastDoneCmdId = "";
+
 unsigned long lastWifiCheck = 0;
 bool g_mdnsOk = false;
 unsigned long lastLcd = 0;
@@ -235,10 +249,29 @@ unsigned long tareChg = 0;
 
 unsigned long lastSchedCheck = 0;
 
-// Forward declaration
-void firebasePushLog(uint32_t epoch, const char* msg);
-void firebasePushHistory(float t, float p);
-void firebaseSyncConfig();
+void fbqPush(uint32_t epoch, const char* msg) {
+  fbq[fbqHead].e = epoch;
+  strncpy(fbq[fbqHead].m, msg, sizeof(fbq[fbqHead].m) - 1);
+  fbq[fbqHead].m[sizeof(fbq[fbqHead].m) - 1] = 0;
+  fbqHead = (fbqHead + 1) % FBQ_N;
+  if (fbqCount < FBQ_N) fbqCount++;
+}
+
+bool fbqPeek(LogEntry &out) {
+  if (fbqCount == 0) return false;
+  int tail = (fbqHead - fbqCount + FBQ_N) % FBQ_N;
+  out = fbq[tail];
+  return true;
+}
+
+void fbqPop() {
+  if (fbqCount > 0) fbqCount--;
+}
+
+void requestConfigSync() {
+  fbConfigPending = true;
+  fbConfigStep = 0;
+}
 
 void addLogf(const char* fmt, ...) {
   char buf[56];
@@ -258,9 +291,7 @@ void addLogf(const char* fmt, ...) {
   logHead = (logHead + 1) % LOG_N;
   if (logCount < LOG_N) logCount++;
   Serial.println(buf);
-
-  // Sync log ke Firebase
-  firebasePushLog(epoch, buf);
+  fbqPush(epoch, buf);
 }
 
 void buzzerWrite(bool on) {
@@ -373,6 +404,120 @@ void loadAll() {
   sch[1].grams = prefs.getInt("g2", 200);
   sch[1].en = prefs.getBool("e2", true);
   sch[1].lastDay = prefs.getInt("ld2", -1);
+}
+
+bool applySettings(const Settings &n, const char* &err) {
+  if (n.phMin < 0.0f || n.phMax > 14.0f || n.phMin >= n.phMax) {
+    err = "batas pH tidak valid";
+    return false;
+  }
+  if (n.phHy < 0.0f || n.phHy > 2.0f) {
+    err = "histeresis pH tidak valid";
+    return false;
+  }
+  if (n.tMin < -5.0f || n.tMax > 60.0f || n.tMin >= n.tMax) {
+    err = "batas suhu tidak valid";
+    return false;
+  }
+  if (n.tHy < 0.0f || n.tHy > 5.0f) {
+    err = "histeresis suhu tidak valid";
+    return false;
+  }
+  if (n.stableSec < 1 || n.stableSec > 600 || n.valveMaxMin < 1 || n.valveMaxMin > 40 ||
+      n.apprMin < 1 || n.apprMin > 120 || n.alertDelaySec < 0 || n.alertDelaySec > 600 ||
+      n.realertMin < 1 || n.realertMin > 720) {
+    err = "nilai di luar rentang";
+    return false;
+  }
+  S = n;
+  saveSettings();
+  requestConfigSync();
+  addLogf("Pengaturan disimpan");
+  return true;
+}
+
+bool applySchedule(const int tm[2], const int gr[2], const bool en[2], const char* &err) {
+  for (int i = 0; i < 2; i++) {
+    if (tm[i] < 0 || tm[i] > 1439) {
+      err = "format waktu salah";
+      return false;
+    }
+    if (gr[i] < 1 || gr[i] > (int)TARGET_MAX) {
+      err = "target gram 1-1000";
+      return false;
+    }
+  }
+  if (en[0] && en[1]) {
+    int gap = abs(tm[0] - tm[1]);
+    if (gap > 720) gap = 1440 - gap;
+    if (gap < SCHED_MIN_GAP) {
+      err = "jarak jadwal minimal 20 menit";
+      return false;
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    if (tm[i] != sch[i].minutes) sch[i].lastDay = -1;
+    sch[i].minutes = tm[i];
+    sch[i].grams = gr[i];
+    sch[i].en = en[i];
+    saveSched(i);
+  }
+  requestConfigSync();
+  addLogf("Jadwal disimpan");
+  return true;
+}
+
+void resetCal() {
+  phSlope = -5.0f;
+  phOffset = 20.0f;
+  prefs.putFloat("phslope", phSlope);
+  prefs.putFloat("phoffs", phOffset);
+  calHave1 = false;
+  phHave = false;
+  addLogf("Kalibrasi pH direset");
+}
+
+bool calibratePoint(int point, float buf, float v, float &slope, float &offset, const char* &err) {
+  if (buf < 0.0f || buf > 14.0f) {
+    err = "nilai buffer tidak valid";
+    return false;
+  }
+  if (point == 1) {
+    calV1 = v;
+    calP1 = buf;
+    calHave1 = true;
+    addLogf("Kal pH titik1 %.2fV=%.2f", v, buf);
+    return true;
+  }
+  if (point != 2) {
+    err = "point harus 1 atau 2";
+    return false;
+  }
+  if (!calHave1) {
+    err = "titik 1 belum diambil";
+    return false;
+  }
+  float dv = v - calV1;
+  if (fabsf(dv) < 0.05f) {
+    err = "selisih tegangan terlalu kecil";
+    return false;
+  }
+  float sl = (buf - calP1) / dv;
+  if (fabsf(sl) < 0.5f || fabsf(sl) > 30.0f) {
+    err = "slope tidak masuk akal";
+    return false;
+  }
+  float off = calP1 - sl * calV1;
+  phSlope = sl;
+  phOffset = off;
+  prefs.putFloat("phslope", phSlope);
+  prefs.putFloat("phoffs", phOffset);
+  phHave = false;
+  calHave1 = false;
+  slope = sl;
+  offset = off;
+  addLogf("Kal pH selesai s=%.2f o=%.2f", sl, off);
+  return true;
 }
 
 bool sampleVoltage(float &v) {
@@ -542,11 +687,7 @@ void valveLoop() {
   if (valveOn) {
     unsigned long lim = (unsigned long)S.valveMaxMin * 60000UL;
     if (lim > VALVE_HARD_MS) lim = VALVE_HARD_MS;
-    if (now - valveOnAt >= VALVE_HARD_MS) {
-      setRelay(false);
-      valveLock = true;
-      addLogf("Valve tutup: batas keras 40 menit");
-    } else if (now - valveOnAt >= lim) {
+    if (now - valveOnAt >= lim) {
       setRelay(false);
       valveLock = true;
       addLogf("Valve tutup: batas waktu buka");
@@ -708,7 +849,7 @@ void scheduleLoop() {
       snprintf(src, sizeof(src), "jadwal %d", i + 1);
       if (startFeed(sch[i].grams, src)) {
         sch[i].lastDay = dayKey;
-        prefs.putInt(i == 0 ? "ld1" : "ld2", dayKey);
+        saveSched(i);
       }
       return;
     }
@@ -719,15 +860,19 @@ void historyLoop() {
   unsigned long now = millis();
   if (now - histLast < HIST_INTERVAL_MS) return;
   histLast = now;
-  float t = tempValid() ? tempVal : NAN;
-  float p = phValid() ? phVal : NAN;
+  bool tv = tempValid();
+  bool pv = phValid();
+  float t = tv ? tempVal : NAN;
+  float p = pv ? phVal : NAN;
   histT[histHead] = t;
   histP[histHead] = p;
   histHead = (histHead + 1) % HIST_N;
   if (histCount < HIST_N) histCount++;
-
-  // Kirim riwayat baru ke Firebase
-  firebasePushHistory(tempValid() ? tempVal : 0.0f, phValid() ? phVal : 0.0f);
+  time_t ep = time(nullptr);
+  fbHist.ts = (ep > 1700000000) ? (uint32_t)ep : 0;
+  fbHist.t = tv ? tempVal : 0.0f;
+  fbHist.p = pv ? phVal : 0.0f;
+  fbHistPending = tv && pv && fbHist.ts != 0;
 }
 
 void oledShowBoot() {
@@ -808,8 +953,7 @@ void wifiLoop() {
   if (!conn) g_mdnsOk = false;
 }
 
-// ==================== JSON BUILDER & UTILS ====================
-void buildStatusJson(String &s) {
+void buildStatusJson(String &s, bool forFirebase) {
   unsigned long now = millis();
   time_t t = time(nullptr);
   bool tv = t > 1700000000;
@@ -846,11 +990,13 @@ void buildStatusJson(String &s) {
     apprLeft = (int)((dur - (now - apprStart)) / 1000UL);
   }
   int stableS = (g_incidentActive && stableActive && !g_abnormal) ? (int)((now - stableSince) / 1000UL) : 0;
-
   unsigned long long lastSeenMs = tv ? ((unsigned long long)t * 1000ULL) : ((unsigned long long)now);
+  char lastSeenStr[32];
+  if (forFirebase) snprintf(lastSeenStr, sizeof(lastSeenStr), "{\".sv\":\"timestamp\"}");
+  else snprintf(lastSeenStr, sizeof(lastSeenStr), "%llu", lastSeenMs);
 
-  char b1[640];
-  char b2[760];
+  char b1[768];
+  char b2[896];
   snprintf(b1, sizeof(b1),
            "{\"epoch\":%lu,\"uptime\":%lu,\"clients\":%d,\"ssid\":\"%s\",\"ip\":\"%s\",\"mdns\":\"%s.local\",\"clock\":\"%s\","
            "\"mega_online\":true,\"link_ok\":true,\"hx_ok\":true,\"weight_simulated\":true,\"weight_label\":\"Load Cell (Simulasi)\","
@@ -862,14 +1008,14 @@ void buildStatusJson(String &s) {
            "\"ph_min\":%.1f,\"ph_max\":%.1f,\"t_min\":%.1f,\"t_max\":%.1f,\"stab_need\":%d,\"valve_max_s\":%d,"
            "\"valve\":%d,\"valve_want\":%d,\"valve_s\":%d,\"appr\":%d,\"appr_id\":%lu,\"appr_left\":%d,"
            "\"incident\":%s,\"stable_s\":%d,\"muted\":%s,\"sys_level\":%d,\"sys_text\":\"%s\","
-           "\"lastSeen\":%llu}",
+           "\"lastSeen\":%s}",
            tOk ? tempVal : 0.0f, tOk ? "true" : "false", tempState, pOk ? phVal : 0.0f, pOk ? "true" : "false", phHave ? phVolt : 0.0f, phState,
            S.phMin, S.phMax, S.tMin, S.tMax, S.stableSec, S.valveMaxMin * 60,
            valveOn ? 1 : 0, want ? 1 : 0, valveS, apprOn ? 1 : 0, incidentSerial, apprLeft,
            g_incidentActive ? "true" : "false", stableS, muted ? "true" : "false", level, text,
-           lastSeenMs);
+           lastSeenStr);
 
-  s.reserve(1500);
+  s.reserve(1700);
   s += b1;
   s += b2;
 }
@@ -890,237 +1036,343 @@ int parseTimeArg(const String &sv) {
   return mm;
 }
 
-// ==================== FIREBASE INTEGRATION ====================
-void firebasePushLog(uint32_t epoch, const char* msg) {
-  if (!Firebase.ready()) return;
-  char buf[160];
-  snprintf(buf, sizeof(buf), "{\"e\":%lu,\"m\":\"%s\"}", (unsigned long)epoch, msg);
-  Firebase.RTDB.pushJSON(&fbdo, "/devices/main/logs", buf);
+bool jF(FirebaseJson &j, const char* k, float &o) {
+  FirebaseJsonData d;
+  if (!j.get(d, k)) return false;
+  o = d.floatValue;
+  return true;
 }
 
-void firebasePushHistory(float t, float p) {
-  if (!Firebase.ready()) return;
-  time_t epoch = time(nullptr);
-  char buf[96];
-  snprintf(buf, sizeof(buf), "{\"ts\":%lu,\"t\":%.1f,\"p\":%.2f}", (unsigned long)epoch, t, p);
-  Firebase.RTDB.pushJSON(&fbdo, "/devices/main/history", buf);
+bool jI(FirebaseJson &j, const char* k, int &o) {
+  FirebaseJsonData d;
+  if (!j.get(d, k)) return false;
+  o = d.intValue;
+  return true;
 }
 
-void firebaseSyncConfig() {
-  if (!Firebase.ready()) return;
-  char bSet[384];
-  snprintf(bSet, sizeof(bSet),
-           "{\"phMin\":%.1f,\"phMax\":%.1f,\"phHy\":%.1f,\"tMin\":%.1f,\"tMax\":%.1f,\"tHy\":%.1f,"
-           "\"stableSec\":%d,\"valveMaxMin\":%d,\"apprMin\":%d,\"alertDelaySec\":%d,\"realertMin\":%d,\"buzzer\":%s}",
-           S.phMin, S.phMax, S.phHy, S.tMin, S.tMax, S.tHy,
-           S.stableSec, S.valveMaxMin, S.apprMin, S.alertDelaySec, S.realertMin, S.buzzer ? "true" : "false");
-
-  char bSch[256];
-  snprintf(bSch, sizeof(bSch),
-           "[{\"t\":\"%02d:%02d\",\"g\":%d,\"e\":%s},{\"t\":\"%02d:%02d\",\"g\":%d,\"e\":%s}]",
-           sch[0].minutes / 60, sch[0].minutes % 60, sch[0].grams, sch[0].en ? "true" : "false",
-           sch[1].minutes / 60, sch[1].minutes % 60, sch[1].grams, sch[1].en ? "true" : "false");
-
-  Firebase.RTDB.setJSON(&fbdo, "/devices/main/config/settings", bSet);
-  Firebase.RTDB.setJSON(&fbdo, "/devices/main/config/schedule", bSch);
+bool jB(FirebaseJson &j, const char* k, bool &o) {
+  FirebaseJsonData d;
+  if (!j.get(d, k)) return false;
+  o = d.boolValue;
+  return true;
 }
 
-void firebaseStatusLoop() {
-  if (!Firebase.ready()) return;
+void fbMark(bool ok) {
+  if (!ok) fbBackoffUntil = millis() + FB_BACKOFF_MS;
+}
+
+bool fbWrite(FirebaseData &d, const char* path, const char* raw, bool push) {
+  FirebaseJson j;
+  j.setJsonData(raw);
+  bool ok = push ? Firebase.RTDB.pushJSON(&d, path, &j) : Firebase.RTDB.setJSON(&d, path, &j);
+  fbMark(ok);
+  return ok;
+}
+
+void firebaseBegin() {
+  if (strcmp(FIREBASE_USER_EMAIL, FIREBASE_PLACEHOLDER_EMAIL) == 0) {
+    fbDisabled = true;
+    Serial.println("Firebase dinonaktifkan: kredensial belum diisi");
+    return;
+  }
+  fbConfig.api_key = FIREBASE_API_KEY;
+  fbConfig.database_url = FIREBASE_HOST;
+  fbAuth.user.email = FIREBASE_USER_EMAIL;
+  fbAuth.user.password = FIREBASE_USER_PASS;
+  fbConfig.token_status_callback = tokenStatusCallback;
+  fbConfig.timeout.socketConnection = FB_TIMEOUT_SOCKET_MS;
+  fbConfig.timeout.sslHandshake = FB_TIMEOUT_SSL_MS;
+  fbConfig.timeout.serverResponse = FB_TIMEOUT_RESPONSE_MS;
+  Firebase.begin(&fbConfig, &fbAuth);
+  Firebase.reconnectWiFi(true);
+  fbdoCmd.setResponseSize(2048);
+  fbdoStatus.setResponseSize(1024);
+  fbdoWrite.setResponseSize(1024);
+  fbBegun = true;
+  Serial.println("Firebase diinisialisasi");
+}
+
+bool fbTaskConfig() {
+  if (!fbConfigPending) return false;
+  bool ok;
+  if (fbConfigStep == 0) {
+    char bSet[384];
+    snprintf(bSet, sizeof(bSet),
+             "{\"phMin\":%.1f,\"phMax\":%.1f,\"phHy\":%.1f,\"tMin\":%.1f,\"tMax\":%.1f,\"tHy\":%.1f,"
+             "\"stableSec\":%d,\"valveMaxMin\":%d,\"apprMin\":%d,\"alertDelaySec\":%d,\"realertMin\":%d,\"buzzer\":%s}",
+             S.phMin, S.phMax, S.phHy, S.tMin, S.tMax, S.tHy,
+             S.stableSec, S.valveMaxMin, S.apprMin, S.alertDelaySec, S.realertMin, S.buzzer ? "true" : "false");
+    ok = fbWrite(fbdoWrite, "/devices/main/config/settings", bSet, false);
+  } else {
+    int i = fbConfigStep - 1;
+    char bItem[64];
+    snprintf(bItem, sizeof(bItem), "{\"t\":\"%02d:%02d\",\"g\":%d,\"e\":%s}",
+             sch[i].minutes / 60, sch[i].minutes % 60, sch[i].grams, sch[i].en ? "true" : "false");
+    char path[48];
+    snprintf(path, sizeof(path), "/devices/main/config/schedule/%d", i);
+    ok = fbWrite(fbdoWrite, path, bItem, false);
+  }
+  if (ok) {
+    fbConfigStep++;
+    if (fbConfigStep > 2) {
+      fbConfigStep = 0;
+      fbConfigPending = false;
+    }
+  }
+  return true;
+}
+
+bool fbTaskStatus() {
   unsigned long now = millis();
-  if (now - lastFbStatusMs < FB_STATUS_INTERVAL_MS) return;
+  if (now - lastFbStatusMs < FB_STATUS_INTERVAL_MS) return false;
   lastFbStatusMs = now;
-
-  String statusJson;
-  buildStatusJson(statusJson);
-  Firebase.RTDB.setJSONAsync(&fbdo, "/devices/main/status", statusJson.c_str());
+  static FirebaseJson statusJson;
+  String s;
+  buildStatusJson(s, true);
+  statusJson.clear();
+  statusJson.setJsonData(s);
+  bool ok = Firebase.RTDB.setJSONAsync(&fbdoStatus, "/devices/main/status", &statusJson);
+  fbMark(ok);
+  return true;
 }
 
-void firebaseCommandLoop() {
-  if (!Firebase.ready()) return;
-  static unsigned long lastCheck = 0;
-  if (millis() - lastCheck < 1000UL) return; // Cek perintah setiap 1 detik
-  lastCheck = millis();
+bool fbTaskLog() {
+  LogEntry le;
+  if (fbqPeek(le)) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "{\"e\":%lu,\"m\":\"%s\"}", (unsigned long)le.e, le.m);
+    if (fbWrite(fbdoWrite, "/devices/main/log", buf, true)) fbqPop();
+    return true;
+  }
+  if (fbHistPending) {
+    char buf[112];
+    snprintf(buf, sizeof(buf), "{\"ts\":%lu,\"t\":%.1f,\"p\":%.2f}", (unsigned long)fbHist.ts, fbHist.t, fbHist.p);
+    if (fbWrite(fbdoWrite, "/devices/main/history", buf, true)) fbHistPending = false;
+    return true;
+  }
+  return false;
+}
 
-  if (!Firebase.RTDB.getJSON(&fbdoCmd, "/devices/main/commands")) return;
-  if (fbdoCmd.dataType() != "json" || fbdoCmd.jsonString() == "null") return;
+CmdResult execCommand(const String &type, FirebaseJson &payload) {
+  CmdResult r;
+  if (type == "feed") {
+    int g = 200;
+    jI(payload, "g", g);
+    if (g < 1 || g > (int)TARGET_MAX) r.err = "target gram 1-1000";
+    else if (!startFeed(g, "web")) r.err = "pakan sedang berjalan";
+    else r.ok = true;
+  } else if (type == "tare") {
+    r.ok = doTare();
+    if (!r.ok) r.err = "gagal tare saat pakan aktif";
+  } else if (type == "valve_on") {
+    if (sensorFault) {
+      r.err = "sensor fault";
+    } else {
+      valveLock = false;
+      apprRunning = false;
+      setRelay(true);
+      addLogf("Valve dibuka (web)");
+      r.ok = true;
+    }
+  } else if (type == "valve_off") {
+    setRelay(false);
+    valveLock = true;
+    apprRunning = false;
+    apprCancelled = true;
+    addLogf("Valve ditutup (web)");
+    r.ok = true;
+  } else if (type == "valve_cancel") {
+    apprRunning = false;
+    apprCancelled = true;
+    addLogf("Persetujuan valve dibatalkan");
+    r.ok = true;
+  } else if (type == "mute") {
+    muted = true;
+    mutedAt = millis();
+    r.ok = true;
+  } else if (type == "schedule") {
+    FirebaseJsonData itemsData;
+    if (payload.get(itemsData, "items") && itemsData.type == "array") {
+      FirebaseJsonArray arr;
+      arr.setJsonArrayData(itemsData.stringValue);
+      int tm[2] = {sch[0].minutes, sch[1].minutes};
+      int gr[2] = {sch[0].grams, sch[1].grams};
+      bool en[2] = {sch[0].en, sch[1].en};
+      bool bad = false;
+      for (size_t j = 0; j < 2 && j < arr.size(); j++) {
+        FirebaseJsonData itemVal;
+        arr.get(itemVal, j);
+        FirebaseJson itm;
+        itm.setJsonData(itemVal.stringValue);
+        FirebaseJsonData tVal;
+        if (itm.get(tVal, "t")) {
+          int m = parseTimeArg(tVal.stringValue);
+          if (m < 0) bad = true;
+          else tm[j] = m;
+        }
+        jI(itm, "g", gr[j]);
+        jB(itm, "e", en[j]);
+      }
+      if (bad) r.err = "format waktu salah";
+      else r.ok = applySchedule(tm, gr, en, r.err);
+    } else {
+      r.err = "format item jadwal tidak valid";
+    }
+  } else if (type == "settings") {
+    Settings n = S;
+    jF(payload, "phMin", n.phMin);
+    jF(payload, "phMax", n.phMax);
+    jF(payload, "phHy", n.phHy);
+    jF(payload, "tMin", n.tMin);
+    jF(payload, "tMax", n.tMax);
+    jF(payload, "tHy", n.tHy);
+    jI(payload, "stableSec", n.stableSec);
+    jI(payload, "valveMaxMin", n.valveMaxMin);
+    jI(payload, "apprMin", n.apprMin);
+    jI(payload, "alertDelaySec", n.alertDelaySec);
+    jI(payload, "realertMin", n.realertMin);
+    jB(payload, "buzzer", n.buzzer);
+    r.ok = applySettings(n, r.err);
+  } else if (type == "cal") {
+    bool rst = false;
+    if (jB(payload, "reset", rst) && rst) {
+      resetCal();
+      r.ok = true;
+    } else {
+      int point = 1;
+      jI(payload, "point", point);
+      float buf = (point == 1) ? 7.0f : 4.0f;
+      jF(payload, "value", buf);
+      float v;
+      if (!sampleVoltage(v)) {
+        r.err = "tegangan pH di luar rentang valid";
+      } else if (calibratePoint(point, buf, v, r.slope, r.offset, r.err)) {
+        r.v = v;
+        r.cal = true;
+        r.ok = true;
+      }
+    }
+  } else {
+    r.err = "perintah tidak dikenal";
+  }
+  return r;
+}
+
+bool fbTaskCommands() {
+  unsigned long now = millis();
+  if (now - lastFbCmdMs < FB_CMD_INTERVAL_MS) return false;
+  lastFbCmdMs = now;
+
+  bool got = Firebase.RTDB.getJSON(&fbdoCmd, "/devices/main/commands");
+  fbMark(got);
+  if (!got) return true;
+  if (fbdoCmd.dataType() != "json" || fbdoCmd.jsonString() == "null") return true;
 
   FirebaseJson &json = fbdoCmd.jsonObject();
   size_t len = json.iteratorBegin();
-  String key, val;
+  String key;
+  String val;
   int type = 0;
+  String commandId = "";
+  String cmdPayloadRaw = "";
 
   for (size_t i = 0; i < len; i++) {
     json.iteratorGet(i, type, key, val);
     if (type == FirebaseJson::JSON_OBJECT) {
-      String commandId = key;
-      FirebaseJson cmdObj;
-      cmdObj.setJsonData(val);
-
-      FirebaseJsonData cmdTypeData;
-      cmdObj.get(cmdTypeData, "type");
-      String cmdType = cmdTypeData.stringValue;
-
-      FirebaseJsonData payloadData;
-      FirebaseJson payloadObj;
-      if (cmdObj.get(payloadData, "payload") && payloadData.type == "object") {
-        payloadObj.setJsonData(payloadData.stringValue);
-      }
-
-      bool resOk = false;
-      String resErr = "";
-      float resV = 0.0f;
-      float resSlope = 0.0f;
-      float resOffset = 0.0f;
-
-      if (cmdType == "feed") {
-        FirebaseJsonData gData;
-        int g = 200;
-        if (payloadObj.get(gData, "g")) g = gData.intValue;
-        if (startFeed(g, "web")) {
-          resOk = true;
-        } else {
-          resErr = "Pakan sedang berjalan atau target pakan di luar batas (1-1000g)";
-        }
-      } else if (cmdType == "tare") {
-        resOk = doTare();
-        if (!resOk) resErr = "Gagal tare saat dispenser pakan aktif";
-      } else if (cmdType == "valve_on") {
-        setRelay(true);
-        apprRunning = false;
-        valveLock = false;
-        addLogf("Valve dibuka (web)");
-        resOk = true;
-      } else if (cmdType == "valve_off") {
-        setRelay(false);
-        valveLock = true;
-        apprRunning = false;
-        apprCancelled = true;
-        addLogf("Valve ditutup (web)");
-        resOk = true;
-      } else if (cmdType == "valve_cancel") {
-        apprRunning = false;
-        apprCancelled = true;
-        addLogf("Persetujuan valve dibatalkan");
-        resOk = true;
-      } else if (cmdType == "mute") {
-        muted = true;
-        mutedAt = millis();
-        resOk = true;
-      } else if (cmdType == "schedule") {
-        FirebaseJsonData itemsData;
-        if (payloadObj.get(itemsData, "items") && itemsData.type == "array") {
-          FirebaseJsonArray arr;
-          arr.setJsonArrayData(itemsData.stringValue);
-          for (size_t j = 0; j < 2 && j < arr.size(); j++) {
-            FirebaseJsonData itemVal;
-            arr.get(itemVal, j);
-            FirebaseJson itm;
-            itm.setJsonData(itemVal.stringValue);
-            FirebaseJsonData tVal, gVal, eVal;
-            if (itm.get(tVal, "t")) {
-              int m = parseTimeArg(tVal.stringValue);
-              if (m >= 0) sch[j].minutes = m;
-            }
-            if (itm.get(gVal, "g")) sch[j].grams = gVal.intValue;
-            if (itm.get(eVal, "e")) sch[j].en = eVal.boolValue;
-            sch[j].lastDay = -1;
-            saveSched(j);
-          }
-          firebaseSyncConfig();
-          addLogf("Jadwal diupdate via web");
-          resOk = true;
-        } else {
-          resErr = "Format item jadwal tidak valid";
-        }
-      } else if (cmdType == "settings") {
-        FirebaseJsonData d;
-        if (payloadObj.get(d, "phMin")) S.phMin = d.floatValue;
-        if (payloadObj.get(d, "phMax")) S.phMax = d.floatValue;
-        if (payloadObj.get(d, "phHy")) S.phHy = d.floatValue;
-        if (payloadObj.get(d, "tMin")) S.tMin = d.floatValue;
-        if (payloadObj.get(d, "tMax")) S.tMax = d.floatValue;
-        if (payloadObj.get(d, "tHy")) S.tHy = d.floatValue;
-        saveSettings();
-        firebaseSyncConfig();
-        addLogf("Pengaturan batas sensor diupdate via web");
-        resOk = true;
-      } else if (cmdType == "cal") {
-        FirebaseJsonData rstData;
-        if (payloadObj.get(rstData, "reset") && rstData.boolValue) {
-          phSlope = -5.0f;
-          phOffset = 20.0f;
-          prefs.putFloat("phslope", phSlope);
-          prefs.putFloat("phoffs", phOffset);
-          calHave1 = false;
-          phHave = false;
-          addLogf("Kalibrasi pH direset");
-          resOk = true;
-        } else {
-          FirebaseJsonData ptData, valData;
-          int point = 1;
-          float buf = 7.0f;
-          if (payloadObj.get(ptData, "point")) point = ptData.intValue;
-          if (payloadObj.get(valData, "value")) buf = valData.floatValue;
-          float v;
-          if (!sampleVoltage(v)) {
-            resErr = "Tegangan pH di luar rentang valid";
-          } else if (point == 1) {
-            calV1 = v;
-            calP1 = buf;
-            calHave1 = true;
-            resV = v;
-            resOk = true;
-            addLogf("Kal pH titik1 %.2fV=%.2f", v, buf);
-          } else if (!calHave1) {
-            resErr = "Titik 1 belum diambil";
-          } else {
-            float dv = v - calV1;
-            if (fabsf(dv) < 0.05f) {
-              resErr = "Selisih tegangan terlalu kecil";
-            } else {
-              float sl = (buf - calP1) / dv;
-              float off = calP1 - sl * calV1;
-              phSlope = sl;
-              phOffset = off;
-              prefs.putFloat("phslope", phSlope);
-              prefs.putFloat("phoffs", phOffset);
-              phHave = false;
-              calHave1 = false;
-              resSlope = sl;
-              resOffset = off;
-              resOk = true;
-              addLogf("Kal pH selesai s=%.2f o=%.2f", sl, off);
-            }
-          }
-        }
-      }
-
-      // Tulis hasil ke /devices/main/results/<commandId>
-      time_t ep = time(nullptr);
-      unsigned long long atMs = ep > 1700000000 ? ((unsigned long long)ep * 1000ULL) : ((unsigned long long)millis());
-      char resJson[256];
-      if (resOk) {
-        if (cmdType == "cal") {
-          snprintf(resJson, sizeof(resJson), "{\"ok\":true,\"at\":%llu,\"v\":%.3f,\"slope\":%.4f,\"offset\":%.4f}", atMs, resV, resSlope, resOffset);
-        } else {
-          snprintf(resJson, sizeof(resJson), "{\"ok\":true,\"at\":%llu}", atMs);
-        }
-      } else {
-        snprintf(resJson, sizeof(resJson), "{\"ok\":false,\"err\":\"%s\",\"at\":%llu}", resErr.c_str(), atMs);
-      }
-      String resPath = String("/devices/main/results/") + commandId;
-      Firebase.RTDB.setJSON(&fbdo, resPath.c_str(), resJson);
-
-      // Hapus perintah yang telah selesai
-      String cmdPath = String("/devices/main/commands/") + commandId;
-      Firebase.RTDB.deleteNode(&fbdo, cmdPath.c_str());
+      commandId = key;
+      cmdPayloadRaw = val;
+      break;
     }
   }
   json.iteratorEnd();
+
+  if (commandId.length() == 0) return true;
+
+  String cmdPath = String("/devices/main/commands/") + commandId;
+  if (commandId == lastDoneCmdId) {
+    fbMark(Firebase.RTDB.deleteNode(&fbdoWrite, cmdPath.c_str()));
+    return true;
+  }
+
+  FirebaseJson cmdObj;
+  cmdObj.setJsonData(cmdPayloadRaw);
+
+  FirebaseJsonData createdData;
+  if (timeValid() && cmdObj.get(createdData, "createdAt")) {
+    double createdMs = createdData.doubleValue;
+    double nowMs = (double)time(nullptr) * 1000.0;
+    if (createdMs > 0.0 && nowMs - createdMs > FB_CMD_MAX_AGE_MS) {
+      lastDoneCmdId = commandId;
+      fbMark(Firebase.RTDB.deleteNode(&fbdoWrite, cmdPath.c_str()));
+      return true;
+    }
+  }
+
+  FirebaseJsonData cmdTypeData;
+  cmdObj.get(cmdTypeData, "type");
+  String cmdType = cmdTypeData.stringValue;
+
+  FirebaseJsonData payloadData;
+  FirebaseJson payloadObj;
+  if (cmdObj.get(payloadData, "payload") && payloadData.type == "object") {
+    payloadObj.setJsonData(payloadData.stringValue);
+  }
+
+  CmdResult r = execCommand(cmdType, payloadObj);
+  lastDoneCmdId = commandId;
+
+  time_t ep = time(nullptr);
+  unsigned long long atMs = ep > 1700000000 ? ((unsigned long long)ep * 1000ULL) : ((unsigned long long)millis());
+  char resJson[256];
+  if (r.ok && r.cal) {
+    snprintf(resJson, sizeof(resJson), "{\"ok\":true,\"at\":%llu,\"v\":%.3f,\"slope\":%.4f,\"offset\":%.4f}", atMs, r.v, r.slope, r.offset);
+  } else if (r.ok) {
+    snprintf(resJson, sizeof(resJson), "{\"ok\":true,\"at\":%llu}", atMs);
+  } else {
+    snprintf(resJson, sizeof(resJson), "{\"ok\":false,\"err\":\"%s\",\"at\":%llu}", r.err, atMs);
+  }
+
+  String resPath = String("/devices/main/results/") + commandId;
+  fbWrite(fbdoWrite, resPath.c_str(), resJson, false);
+  fbMark(Firebase.RTDB.deleteNode(&fbdoWrite, cmdPath.c_str()));
+  return true;
 }
 
-// ==================== LOCAL WEB SERVER ENDPOINTS (FALLBACK) ====================
+bool runFbTask(uint8_t k) {
+  switch (k) {
+    case 0: return fbTaskConfig();
+    case 1: return fbTaskStatus();
+    case 2: return fbTaskLog();
+    case 3: return fbTaskCommands();
+  }
+  return false;
+}
+
+void firebaseLoop() {
+  if (fbDisabled) return;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!fbBegun) {
+    firebaseBegin();
+    return;
+  }
+  if (!Firebase.ready()) return;
+  if (millis() < fbBackoffUntil) return;
+
+  // 1. Selalu prioritaskan cek dan eksekusi perintah web agar langsung merespon seketika
+  if (fbTaskCommands()) {
+    lastFbStatusMs = 0; // Langsung trigger pengiriman status terbaru
+  }
+
+  // 2. Jalankan tugas telemetri latar belakang secara bergantian (Config, Status, Log)
+  for (uint8_t i = 0; i < 3; i++) {
+    uint8_t k = (fbTurn + i) % 3;
+    if (runFbTask(k)) {
+      fbTurn = (k + 1) % 3;
+      return;
+    }
+  }
+}
+
 void sendJson(int code, const String &body) {
   server.send(code, "application/json", body);
 }
@@ -1186,7 +1438,7 @@ void handleRoot() {
 
 void handleStatus() {
   String s;
-  buildStatusJson(s);
+  buildStatusJson(s, false);
   sendJson(200, s);
 }
 
@@ -1269,33 +1521,14 @@ void handleSchedule() {
       }
       tm[i] = m;
     }
-    int g;
-    if (argI(gk[i], NULL, g)) {
-      if (g < 1 || g > (int)TARGET_MAX) {
-        sendErr(400, "target gram 1-1000");
-        return;
-      }
-      gr[i] = g;
-    }
-    bool e;
-    if (argB(ek[i], NULL, e)) en[i] = e;
+    argI(gk[i], NULL, gr[i]);
+    argB(ek[i], NULL, en[i]);
   }
-  if (en[0] && en[1]) {
-    int gap = abs(tm[0] - tm[1]);
-    if (gap < SCHED_MIN_GAP) {
-      sendErr(400, "jarak jadwal minimal 20 menit");
-      return;
-    }
+  const char* err = "";
+  if (!applySchedule(tm, gr, en, err)) {
+    sendErr(400, err);
+    return;
   }
-  for (int i = 0; i < 2; i++) {
-    if (tm[i] != sch[i].minutes) sch[i].lastDay = -1;
-    sch[i].minutes = tm[i];
-    sch[i].grams = gr[i];
-    sch[i].en = en[i];
-    saveSched(i);
-  }
-  firebaseSyncConfig();
-  addLogf("Jadwal disimpan");
   sendOk();
 }
 
@@ -1316,44 +1549,17 @@ void handleSettings() {
   if (argI("alertDelaySec", "alert_delay", iv)) n.alertDelaySec = iv;
   if (argI("realertMin", "realert_min", iv)) n.realertMin = iv;
   if (argB("buzzer", NULL, bv)) n.buzzer = bv;
-  if (n.phMin < 0.0f || n.phMax > 14.0f || n.phMin >= n.phMax) {
-    sendErr(400, "batas pH tidak valid");
+  const char* err = "";
+  if (!applySettings(n, err)) {
+    sendErr(400, err);
     return;
   }
-  if (n.phHy < 0.0f || n.phHy > 2.0f) {
-    sendErr(400, "histeresis pH tidak valid");
-    return;
-  }
-  if (n.tMin < -5.0f || n.tMax > 60.0f || n.tMin >= n.tMax) {
-    sendErr(400, "batas suhu tidak valid");
-    return;
-  }
-  if (n.tHy < 0.0f || n.tHy > 5.0f) {
-    sendErr(400, "histeresis suhu tidak valid");
-    return;
-  }
-  if (n.stableSec < 1 || n.stableSec > 600 || n.valveMaxMin < 1 || n.valveMaxMin > 40 ||
-      n.apprMin < 1 || n.apprMin > 120 || n.alertDelaySec < 0 || n.alertDelaySec > 600 ||
-      n.realertMin < 1 || n.realertMin > 720) {
-    sendErr(400, "nilai di luar rentang");
-    return;
-  }
-  S = n;
-  saveSettings();
-  firebaseSyncConfig();
-  addLogf("Pengaturan disimpan");
   sendOk();
 }
 
 void handleCal() {
   if (server.hasArg("reset")) {
-    phSlope = -5.0f;
-    phOffset = 20.0f;
-    prefs.putFloat("phslope", phSlope);
-    prefs.putFloat("phoffs", phOffset);
-    calHave1 = false;
-    phHave = false;
-    addLogf("Kalibrasi pH direset");
+    resetCal();
     sendOk();
     return;
   }
@@ -1364,10 +1570,6 @@ void handleCal() {
   }
   float buf = (point == 1) ? 7.0f : 4.0f;
   argF("ph", "buffer", buf);
-  if (buf < 0.0f || buf > 14.0f) {
-    sendErr(400, "nilai buffer tidak valid");
-    return;
-  }
   float v;
   if (!argF("v", "volt", v)) {
     if (!sampleVoltage(v)) {
@@ -1375,40 +1577,16 @@ void handleCal() {
       return;
     }
   }
-  if (point == 1) {
-    calV1 = v;
-    calP1 = buf;
-    calHave1 = true;
-    addLogf("Kal pH titik1 %.2fV=%.2f", v, buf);
-    char b[96];
-    snprintf(b, sizeof(b), "{\"ok\":true,\"point\":1,\"v\":%.3f}", v);
-    sendJson(200, String(b));
+  float sl = 0.0f;
+  float off = 0.0f;
+  const char* err = "";
+  if (!calibratePoint(point, buf, v, sl, off, err)) {
+    sendErr(400, err);
     return;
   }
-  if (!calHave1) {
-    sendErr(409, "titik 1 belum diambil");
-    return;
-  }
-  float dv = v - calV1;
-  if (fabsf(dv) < 0.05f) {
-    sendErr(400, "selisih tegangan terlalu kecil");
-    return;
-  }
-  float sl = (buf - calP1) / dv;
-  if (fabsf(sl) < 0.5f || fabsf(sl) > 30.0f) {
-    sendErr(400, "slope tidak masuk akal");
-    return;
-  }
-  float off = calP1 - sl * calV1;
-  phSlope = sl;
-  phOffset = off;
-  prefs.putFloat("phslope", phSlope);
-  prefs.putFloat("phoffs", phOffset);
-  phHave = false;
-  calHave1 = false;
-  addLogf("Kal pH selesai s=%.2f o=%.2f", sl, off);
   char b[128];
-  snprintf(b, sizeof(b), "{\"ok\":true,\"point\":2,\"slope\":%.4f,\"offset\":%.4f}", sl, off);
+  if (point == 1) snprintf(b, sizeof(b), "{\"ok\":true,\"point\":1,\"v\":%.3f}", v);
+  else snprintf(b, sizeof(b), "{\"ok\":true,\"point\":2,\"slope\":%.4f,\"offset\":%.4f}", sl, off);
   sendJson(200, String(b));
 }
 
@@ -1481,12 +1659,11 @@ void handleMute() {
 }
 
 void handleTime() {
-  float ef;
-  if (!argF("e", NULL, ef)) {
+  String sv;
+  if (!argStr("e", NULL, sv)) {
     sendErr(400, "parameter e wajib");
     return;
   }
-  String sv = server.arg("e");
   double ed = sv.toDouble();
   if (ed > 100000000000.0) ed = ed / 1000.0;
   if (ed < 1700000000.0) {
@@ -1505,9 +1682,7 @@ void handleNotFound() {
   sendErr(404, "not found");
 }
 
-// ==================== SETUP ====================
 void setup() {
-  digitalWrite(PIN_RELAY, HIGH);
   pinMode(PIN_RELAY, OUTPUT);
   forceRelayOff();
 
@@ -1559,9 +1734,7 @@ void setup() {
     delay(200);
   }
 
-  configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com");
-  setenv("TZ", "WIB-7", 1);
-  tzset();
+  configTzTime("WIB-7", "pool.ntp.org", "time.google.com");
 
   if (WiFi.status() == WL_CONNECTED) {
     startMdns();
@@ -1571,28 +1744,10 @@ void setup() {
     oledShowIp(ip);
     delay(2000);
     addLogf("WiFi terhubung %s", ip.c_str());
-
-    // Inisialisasi Firebase Client
-    Serial.println("Menghubungkan ke Firebase...");
-    fbConfig.api_key = FIREBASE_API_KEY;
-    fbConfig.database_url = FIREBASE_HOST;
-    fbAuth.user.email = FIREBASE_USER_EMAIL;
-    fbAuth.user.password = FIREBASE_USER_PASS;
-    fbConfig.token_status_callback = tokenStatusCallback;
-
-    Firebase.begin(&fbConfig, &fbAuth);
-    Firebase.reconnectWiFi(true);
-    fbdo.setResponseSize(2048);
-    fbdoCmd.setResponseSize(2048);
-
-    firebaseSyncConfig();
-    Serial.println("Firebase siap!");
   } else {
-    Serial.println("WiFi belum terhubung, sistem tetap berjalan offline");
     addLogf("WiFi belum terhubung");
   }
 
-  // Web Server Lokal
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/config", HTTP_GET, handleConfig);
@@ -1619,7 +1774,6 @@ void setup() {
   addLogf("Sistem siap");
 }
 
-// ==================== MAIN LOOP ====================
 void loop() {
   server.handleClient();
   wifiLoop();
@@ -1636,8 +1790,5 @@ void loop() {
   tareLoop();
   historyLoop();
   lcdLoop();
-
-  // Task Firebase
-  firebaseStatusLoop();
-  firebaseCommandLoop();
+  firebaseLoop();
 }
