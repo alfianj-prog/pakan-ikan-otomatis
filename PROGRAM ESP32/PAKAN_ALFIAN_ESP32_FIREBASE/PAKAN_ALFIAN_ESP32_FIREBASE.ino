@@ -196,6 +196,7 @@ unsigned long mutedAt = 0;
 bool valveOn = false;
 unsigned long valveOnAt = 0;
 bool valveLock = false;
+bool valveManual = false;
 
 bool apprRunning = false;
 bool apprCancelled = false;
@@ -310,15 +311,16 @@ void motor1Off() {
   digitalWrite(PIN_MOTOR_IN4, LOW);
 }
 
-// Konfigurasi level logika relay valve:
-// RELAY_VALVE_OPEN = HIGH (Relay aktif saat HIGH -> katup terbuka)
-// RELAY_VALVE_CLOSE = LOW (Relay mati saat LOW -> katup tertutup rapat)
-#define RELAY_VALVE_OPEN  HIGH
-#define RELAY_VALVE_CLOSE LOW
+// Konfigurasi level logika modul relay 5V (Active LOW) dengan output di Normally Open (NO):
+// - LOW  (0V)     : Relay AKTIF -> Kontak COM ke NO tersambung -> Valve MENYALA (Terbuka)
+// - HIGH (3.3V/5V): Relay MATI  -> Kontak COM ke NO terputus  -> Valve MATI (Tertutup rapat)
+#define RELAY_VALVE_OPEN  LOW
+#define RELAY_VALVE_CLOSE HIGH
 
 void forceRelayOff() {
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   valveOn = false;
+  valveManual = false;
 }
 
 void setRelay(bool on) {
@@ -330,6 +332,7 @@ void setRelay(bool on) {
     digitalWrite(PIN_RELAY, RELAY_VALVE_OPEN);
   } else {
     valveOn = false;
+    valveManual = false;
     digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   }
 }
@@ -696,14 +699,15 @@ void valveLoop() {
     if (lim > VALVE_HARD_MS) lim = VALVE_HARD_MS;
     if (now - valveOnAt >= lim) {
       setRelay(false);
+      valveManual = false;
       valveLock = true;
       addLogf("Valve tutup: batas waktu buka");
-    } else if (sensorFault) {
+    } else if (sensorFault && !valveManual) {
       setRelay(false);
       addLogf("Valve tutup: sensor fault");
     }
   }
-  if (!valveOn && g_incidentActive && phValid() && phState != 0 && !sensorFault && !valveLock) {
+  if (!valveOn && !valveManual && g_incidentActive && phValid() && phState != 0 && !sensorFault && !valveLock) {
     setRelay(true);
     addLogf("Valve buka otomatis pH %.1f", phVal);
   }
@@ -1183,21 +1187,19 @@ CmdResult execCommand(const String &type, FirebaseJson &payload) {
     r.ok = doTare();
     if (!r.ok) r.err = "gagal tare saat pakan aktif";
   } else if (type == "valve_on") {
-    if (sensorFault) {
-      r.err = "sensor fault";
-    } else {
-      valveLock = false;
-      apprRunning = false;
-      setRelay(true);
-      addLogf("Valve dibuka (web)");
-      r.ok = true;
-    }
+    valveManual = true;
+    valveLock = false;
+    apprRunning = false;
+    setRelay(true);
+    addLogf("Valve dibuka manual (web)");
+    r.ok = true;
   } else if (type == "valve_off") {
+    valveManual = false;
     setRelay(false);
-    valveLock = true;
+    valveLock = false;
     apprRunning = false;
     apprCancelled = true;
-    addLogf("Valve ditutup (web)");
+    addLogf("Valve ditutup manual (web)");
     r.ok = true;
   } else if (type == "valve_cancel") {
     apprRunning = false;
@@ -1717,6 +1719,7 @@ void handleNotFound() {
 }
 
 void setup() {
+  digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   pinMode(PIN_RELAY, OUTPUT);
   forceRelayOff();
 

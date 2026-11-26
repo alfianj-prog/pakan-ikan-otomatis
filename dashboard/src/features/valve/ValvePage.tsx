@@ -271,32 +271,40 @@ export default function ValvePage() {
         </div>
       </motion.section>
 
-      {/* Tombol Kontrol Manual: Buka, Tutup, Bisukan Alarm */}
+      {/* Tombol Kontrol Manual: Buka, Tutup, Bisukan Alarm (Selalu Bisa Ditekan) */}
       <motion.div variants={fadeUp} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-gutter-md">
         {/* Tombol Buka Manual */}
         <motion.button
-          whileHover={connected && !isOpen && loadingAction === null ? { scale: 1.02 } : {}}
-          whileTap={connected && !isOpen && loadingAction === null ? { scale: 0.97 } : {}}
+          whileHover={connected && loadingAction === null ? { scale: 1.02 } : {}}
+          whileTap={connected && loadingAction === null ? { scale: 0.97 } : {}}
           type="button"
           onClick={handleOpen}
-          disabled={!connected || isOpen || loadingAction !== null}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded bg-ok text-on-ok font-label text-xs sm:text-label-lg font-semibold disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant/60 dark:disabled:text-dark-on-surface-variant/60 disabled:pointer-events-none transition-all shadow-sm"
+          disabled={!connected || loadingAction !== null}
+          className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded font-label text-xs sm:text-label-lg font-semibold transition-all shadow-sm ${
+            isOpen
+              ? 'border-2 border-ok bg-ok/15 text-ok dark:text-emerald-400 hover:bg-ok/25'
+              : 'bg-ok text-on-ok hover:bg-ok/90'
+          } disabled:opacity-50 disabled:pointer-events-none`}
         >
           <Icon name="water_drop" className="text-base" />
-          <span>{loadingAction === 'open' ? 'Membuka...' : 'Buka Valve Manual'}</span>
+          <span>{loadingAction === 'open' ? 'Membuka...' : isOpen ? 'Buka Valve (Aktif)' : 'Buka Valve Manual'}</span>
         </motion.button>
 
         {/* Tombol Tutup Manual */}
         <motion.button
-          whileHover={connected && isOpen && loadingAction === null ? { scale: 1.02 } : {}}
-          whileTap={connected && isOpen && loadingAction === null ? { scale: 0.97 } : {}}
+          whileHover={connected && loadingAction === null ? { scale: 1.02 } : {}}
+          whileTap={connected && loadingAction === null ? { scale: 0.97 } : {}}
           type="button"
           onClick={handleClose}
-          disabled={!connected || !isOpen || loadingAction !== null}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded bg-bad text-on-bad font-label text-xs sm:text-label-lg font-semibold disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant/60 dark:disabled:text-dark-on-surface-variant/60 disabled:pointer-events-none transition-all shadow-sm"
+          disabled={!connected || loadingAction !== null}
+          className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded font-label text-xs sm:text-label-lg font-semibold transition-all shadow-sm ${
+            isOpen
+              ? 'bg-bad text-on-bad hover:bg-bad/90 shadow-md ring-2 ring-bad/50'
+              : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container'
+          } disabled:opacity-50 disabled:pointer-events-none`}
         >
           <Icon name="block" className="text-base" />
-          <span>{loadingAction === 'close' ? 'Menutup...' : 'Tutup Valve Manual'}</span>
+          <span>{loadingAction === 'close' ? 'Menutup...' : isOpen ? 'Tutup Valve Sekarang' : 'Tutup Valve Manual'}</span>
         </motion.button>
 
         {/* Tombol Bisukan Alarm */}
@@ -306,7 +314,7 @@ export default function ValvePage() {
           type="button"
           onClick={handleMute}
           disabled={!connected || loadingAction !== null}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-xs sm:text-label-lg font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high disabled:opacity-50 disabled:pointer-events-none transition-all"
+          className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-xs sm:text-label-lg font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high disabled:opacity-50 disabled:pointer-events-none transition-all"
         >
           <Icon name="volume_off" className="text-base" />
           <span>{loadingAction === 'mute' ? 'Membisukan...' : 'Bisukan Alarm'}</span>
