@@ -1,5 +1,5 @@
 export const DEVICE_PATH = 'devices/main'
-export const PRESENCE_THRESHOLD_MS = 15_000
+export const PRESENCE_THRESHOLD_MS = 35_000
 export const COMMAND_TIMEOUT_MS = 12_000
 export const HISTORY_LIMIT = 360
 export const LOG_LIMIT = 40

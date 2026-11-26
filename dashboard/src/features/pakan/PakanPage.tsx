@@ -32,6 +32,9 @@ export default function PakanPage() {
   }
 
   function handleFeed() {
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: `Mengirim perintah pakan ${gram}g ke alat...`, type: 'info' } })
+    )
     sendCommand({
       type: 'feed',
       payload: { g: gram },
@@ -40,12 +43,15 @@ export default function PakanPage() {
         window.dispatchEvent(new CustomEvent('toast', { detail: { message: msg, type: 'ok' } }))
       },
       onError: (err) => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: err, type: 'bad' } }))
+        window.dispatchEvent(new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } }))
       },
     })
   }
 
   function handleTare() {
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Mengirim perintah tare (nol-kan timbangan)...', type: 'info' } })
+    )
     sendCommand({
       type: 'tare',
       payload: {},
@@ -53,7 +59,7 @@ export default function PakanPage() {
         window.dispatchEvent(new CustomEvent('toast', { detail: { message: getSuccessToast('tare', {}), type: 'ok' } }))
       },
       onError: (err) => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: err, type: 'bad' } }))
+        window.dispatchEvent(new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } }))
       },
     })
   }

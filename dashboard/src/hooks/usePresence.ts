@@ -29,12 +29,13 @@ export function usePresence(lastSeen: number) {
       return
     }
     const now = Date.now() + serverOffset
-    setConnected(now - lastSeen <= PRESENCE_THRESHOLD_MS)
+    const isOnline = (now - lastSeen) <= PRESENCE_THRESHOLD_MS
+    setConnected(isOnline)
   }, [lastSeen, serverOffset])
 
   useEffect(() => {
     checkPresence()
-    intervalRef.current = setInterval(checkPresence, 2000)
+    intervalRef.current = setInterval(checkPresence, 1000)
     return () => clearInterval(intervalRef.current)
   }, [checkPresence])
 

@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { sendCommand, getSuccessToast } from '../../lib/commands'
+import { Icon } from '../../components/Icon'
 import type { DeviceStatus } from '../../types/database'
 
 const fadeUp = {
@@ -15,34 +17,81 @@ const stagger = {
 
 export default function ValvePage() {
   const { status, connected } = useOutletContext<{ status: DeviceStatus; connected: boolean }>()
+  const [loadingAction, setLoadingAction] = useState<string | null>(null)
 
   const isOpen = status.valve === 1
   const valveLabel = isOpen ? 'Terbuka' : 'Tertutup'
   const maxS = status.valve_max_s || 2400
   const pct = isOpen ? Math.min(100, (status.valve_s / maxS) * 100) : 0
 
+  function handleOpen() {
+    setLoadingAction('open')
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Mengirim perintah buka valve...', type: 'info' } })
+    )
+
+    sendCommand({
+      type: 'valve_on',
+      payload: {},
+      onSuccess: () => {
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: getSuccessToast('valve_on', {}), type: 'ok' } })
+        )
+      },
+      onError: (err) => {
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+        )
+      },
+    })
+  }
+
   function handleClose() {
+    setLoadingAction('close')
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Mengirim perintah tutup valve...', type: 'info' } })
+    )
+
     sendCommand({
       type: 'valve_off',
       payload: {},
       onSuccess: () => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: getSuccessToast('valve_off', {}), type: 'ok' } }))
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: getSuccessToast('valve_off', {}), type: 'ok' } })
+        )
       },
       onError: (err) => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: err, type: 'bad' } }))
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+        )
       },
     })
   }
 
   function handleMute() {
+    setLoadingAction('mute')
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Membisukan alarm buzzer...', type: 'info' } })
+    )
+
     sendCommand({
       type: 'mute',
       payload: {},
       onSuccess: () => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: getSuccessToast('mute', {}), type: 'ok' } }))
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: getSuccessToast('mute', {}), type: 'ok' } })
+        )
       },
       onError: (err) => {
-        window.dispatchEvent(new CustomEvent('toast', { detail: { message: err, type: 'bad' } }))
+        setLoadingAction(null)
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+        )
       },
     })
   }
@@ -54,116 +103,213 @@ export default function ValvePage() {
       variants={stagger}
       initial="hidden"
       animate="visible"
-      className="max-w-[1280px] mx-auto flex flex-col gap-gutter-lg"
+      className="max-w-[1280px] mx-auto flex flex-col gap-3.5 sm:gap-gutter-lg"
     >
+      {/* Banner Insiden Jika Ada */}
+      {status.incident && (
+        <motion.div
+          variants={fadeUp}
+          className="rounded-lg p-3.5 sm:p-4 bg-bad-soft/40 dark:bg-dark-error-container/30 border border-bad/40 dark:border-dark-error/40 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <Icon name="warning" className="text-bad dark:text-dark-error text-xl animate-bounce" />
+            <div className="flex flex-col">
+              <span className="font-semibold text-xs sm:text-sm text-bad dark:text-dark-error">
+                Peringatan: Insiden Kualitas Air Terdeteksi!
+              </span>
+              <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {status.sys_text || 'Solenoid valve merespon kondisi air di luar ambang batas.'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleMute}
+            disabled={!connected || loadingAction === 'mute'}
+            className="shrink-0 px-3 py-1.5 rounded bg-bad text-on-bad text-xs font-semibold hover:bg-bad/90 transition-colors"
+          >
+            Bisukan
+          </button>
+        </motion.div>
+      )}
+
+      {/* Visualisasi Katup Valve */}
       <motion.article
         variants={fadeUp}
-        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-xl flex flex-col items-center justify-center gap-gutter-lg"
+        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 sm:p-gutter-xl flex flex-col items-center justify-center gap-4 sm:gap-gutter-lg"
       >
         <motion.svg
-          initial={{ scale: 0.8, opacity: 0 }}
+          initial={{ scale: 0.85, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.2 }}
+          transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.15 }}
           viewBox="0 0 180 120"
-          className="w-44 h-28"
+          className="w-36 h-24 sm:w-44 sm:h-28"
           role="img"
           aria-label="Status ball valve"
         >
-          <rect x="10" y="48" width="160" height="24" rx="4" className="fill-light-surface-container-high dark:fill-dark-surface-container-high stroke-light-outline-variant dark:stroke-dark-outline-variant" strokeWidth="2" />
+          {/* Pipa horizontal */}
+          <rect
+            x="10"
+            y="48"
+            width="160"
+            height="24"
+            rx="4"
+            className="fill-light-surface-container-high dark:fill-dark-surface-container-high stroke-light-outline-variant dark:stroke-dark-outline-variant"
+            strokeWidth="2"
+          />
+
+          {/* Badan katup lingkaran */}
           <motion.circle
             cx="90"
             cy="60"
             r="24"
-            className="fill-light-surface-container-low dark:fill-dark-surface-container stroke-light-primary dark:stroke-dark-primary"
+            className={`fill-light-surface-container-low dark:fill-dark-surface-container transition-colors duration-300 ${
+              isOpen ? 'stroke-ok' : 'stroke-light-outline-variant dark:stroke-dark-outline-variant'
+            }`}
             strokeWidth="3"
-            animate={isOpen ? { stroke: ['var(--color-light-primary)', 'var(--color-ok)', 'var(--color-light-primary)'] } : {}}
-            transition={isOpen ? { repeat: Infinity, duration: 2.5 } : {}}
+            animate={isOpen ? { stroke: ['#15803D', '#22C55E', '#15803D'] } : {}}
+            transition={isOpen ? { repeat: Infinity, duration: 2.2 } : {}}
           />
+
+          {/* Tuas Valve */}
           <motion.g
             animate={{ rotate: leverRotation }}
             transition={{ type: 'spring', stiffness: 120, damping: 14 }}
             style={{ transformOrigin: '90px 60px' }}
           >
-            <rect x="86" y="16" width="8" height="44" rx="4" className="fill-light-on-surface dark:fill-dark-on-surface" />
+            <rect
+              x="86"
+              y="16"
+              width="8"
+              height="44"
+              rx="4"
+              className={isOpen ? 'fill-ok' : 'fill-light-outline dark:fill-dark-outline'}
+            />
           </motion.g>
-          <circle cx="90" cy="60" r="6" className="fill-light-primary dark:fill-dark-primary" />
+
+          <circle
+            cx="90"
+            cy="60"
+            r="6"
+            className={isOpen ? 'fill-ok' : 'fill-light-outline dark:fill-dark-outline'}
+          />
+
+          {/* Efek aliran air saat terbuka */}
           {isOpen && (
             <>
               <motion.rect
-                x="118" y="56" width="20" height="8" rx="4"
-                className="fill-light-primary/40 dark:fill-dark-primary/40"
+                x="118"
+                y="56"
+                width="20"
+                height="8"
+                rx="4"
+                className="fill-light-primary/60 dark:fill-dark-primary/60"
                 initial={{ opacity: 0, x: -5 }}
-                animate={{ opacity: [0, 0.6, 0], x: [0, 15, 30] }}
-                transition={{ repeat: Infinity, duration: 1.5, ease: 'easeOut' as const }}
+                animate={{ opacity: [0, 0.7, 0], x: [0, 15, 30] }}
+                transition={{ repeat: Infinity, duration: 1.2, ease: 'easeOut' as const }}
               />
               <motion.rect
-                x="118" y="56" width="14" height="6" rx="3"
-                className="fill-light-primary/30 dark:fill-dark-primary/30"
+                x="118"
+                y="56"
+                width="14"
+                height="6"
+                rx="3"
+                className="fill-light-primary/40 dark:fill-dark-primary/40"
                 initial={{ opacity: 0, x: -5 }}
-                animate={{ opacity: [0, 0.5, 0], x: [0, 12, 25] }}
-                transition={{ repeat: Infinity, duration: 1.8, delay: 0.4, ease: 'easeOut' as const }}
+                animate={{ opacity: [0, 0.6, 0], x: [0, 12, 25] }}
+                transition={{ repeat: Infinity, duration: 1.5, delay: 0.3, ease: 'easeOut' as const }}
               />
             </>
           )}
         </motion.svg>
 
-        <div className="flex flex-col items-center gap-gutter-xs">
+        <div className="flex flex-col items-center gap-1">
           <motion.span
             key={valveLabel}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="font-headline text-display-lg-mobile sm:text-display-lg text-light-on-surface dark:text-dark-on-surface"
+            className={`font-headline text-2xl sm:text-display-lg font-bold tracking-tight ${
+              isOpen ? 'text-ok dark:text-emerald-400' : 'text-light-on-surface dark:text-dark-on-surface'
+            }`}
           >
             {valveLabel}
           </motion.span>
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {status.incident ? 'Insiden' : 'Normal'}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isOpen ? 'bg-ok animate-pulse' : 'bg-light-outline dark:bg-dark-outline'
+              }`}
+            />
+            <span className="font-label text-xs sm:text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {isOpen ? 'Katup terbuka mengalirkan air' : 'Katup tertutup rapat'}
+            </span>
+          </div>
         </div>
       </motion.article>
 
+      {/* Progress Durasi Terbuka */}
       <motion.section
         variants={fadeUp}
         aria-label="Progres valve"
-        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md"
+        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 sm:p-gutter-lg flex flex-col gap-2.5 sm:gap-gutter-md"
       >
-        <div className="flex items-center justify-between">
-          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Durasi terbuka</span>
-          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+        <div className="flex items-center justify-between text-xs sm:text-sm">
+          <span className="font-label font-medium text-light-on-surface dark:text-dark-on-surface">Durasi Katup Terbuka</span>
+          <span className="font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums font-semibold">
             {status.valve_s} / {maxS} dtk
           </span>
         </div>
         <div className="w-full h-2.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
           <motion.div
-            className="h-full rounded-full bg-light-primary dark:bg-dark-primary"
+            className={`h-full rounded-full transition-colors ${
+              pct > 80 ? 'bg-bad' : 'bg-light-primary dark:bg-dark-primary'
+            }`}
             initial={{ width: 0 }}
             animate={{ width: `${pct}%` }}
-            transition={{ duration: 0.6, ease: 'easeOut' as const }}
+            transition={{ duration: 0.4, ease: 'easeOut' as const }}
           />
         </div>
       </motion.section>
 
-      <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-gutter-md">
+      {/* Tombol Kontrol Manual: Buka, Tutup, Bisukan Alarm */}
+      <motion.div variants={fadeUp} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-gutter-md">
+        {/* Tombol Buka Manual */}
         <motion.button
-          whileHover={connected && isOpen ? { scale: 1.02 } : {}}
-          whileTap={connected && isOpen ? { scale: 0.97 } : {}}
+          whileHover={connected && !isOpen && loadingAction === null ? { scale: 1.02 } : {}}
+          whileTap={connected && !isOpen && loadingAction === null ? { scale: 0.97 } : {}}
+          type="button"
+          onClick={handleOpen}
+          disabled={!connected || isOpen || loadingAction !== null}
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded bg-ok text-on-ok font-label text-xs sm:text-label-lg font-semibold disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant/60 dark:disabled:text-dark-on-surface-variant/60 disabled:pointer-events-none transition-all shadow-sm"
+        >
+          <Icon name="water_drop" className="text-base" />
+          <span>{loadingAction === 'open' ? 'Membuka...' : 'Buka Valve Manual'}</span>
+        </motion.button>
+
+        {/* Tombol Tutup Manual */}
+        <motion.button
+          whileHover={connected && isOpen && loadingAction === null ? { scale: 1.02 } : {}}
+          whileTap={connected && isOpen && loadingAction === null ? { scale: 0.97 } : {}}
           type="button"
           onClick={handleClose}
-          disabled={!connected || !isOpen}
-          className="flex-1 inline-flex items-center justify-center min-h-[44px] px-gutter-lg py-gutter-sm rounded bg-bad text-on-bad font-label text-label-lg disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:pointer-events-none transition-colors duration-state-change"
+          disabled={!connected || !isOpen || loadingAction !== null}
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded bg-bad text-on-bad font-label text-xs sm:text-label-lg font-semibold disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant/60 dark:disabled:text-dark-on-surface-variant/60 disabled:pointer-events-none transition-all shadow-sm"
         >
-          <span>Tutup Sekarang</span>
+          <Icon name="block" className="text-base" />
+          <span>{loadingAction === 'close' ? 'Menutup...' : 'Tutup Valve Manual'}</span>
         </motion.button>
+
+        {/* Tombol Bisukan Alarm */}
         <motion.button
-          whileHover={connected && isOpen ? { scale: 1.02 } : {}}
-          whileTap={connected && isOpen ? { scale: 0.97 } : {}}
+          whileHover={connected && loadingAction === null ? { scale: 1.02 } : {}}
+          whileTap={connected && loadingAction === null ? { scale: 0.97 } : {}}
           type="button"
           onClick={handleMute}
-          disabled={!connected || !isOpen}
-          className="flex-1 inline-flex items-center justify-center min-h-[44px] px-gutter-lg py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:pointer-events-none transition-colors duration-state-change"
+          disabled={!connected || loadingAction !== null}
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-xs sm:text-label-lg font-semibold hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high disabled:opacity-50 disabled:pointer-events-none transition-all"
         >
-          <span>Bisukan</span>
+          <Icon name="volume_off" className="text-base" />
+          <span>{loadingAction === 'mute' ? 'Membisukan...' : 'Bisukan Alarm'}</span>
         </motion.button>
       </motion.div>
     </motion.div>

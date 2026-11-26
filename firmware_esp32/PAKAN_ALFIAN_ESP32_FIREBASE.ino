@@ -8,7 +8,7 @@
 #include <sys/time.h>
 #include <stdarg.h>
 #include <math.h>
-#include <U8g2lib.h>
+#include <LiquidCrystal_I2C.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <ESP32Servo.h>
@@ -50,8 +50,8 @@ const unsigned long WIFI_RETRY_MS = 10000UL;
 #define FIREBASE_USER_PASS  "admin123"
 #define FIREBASE_PLACEHOLDER_EMAIL "EMAIL_USER_FIREBASE_ANDA"
 
-const unsigned long FB_STATUS_INTERVAL_MS = 3000UL;
-const unsigned long FB_CMD_INTERVAL_MS = 350UL; // Cek perintah web setiap 350ms agar respon sangat cepat
+const unsigned long FB_STATUS_INTERVAL_MS = 2000UL; // Dikurangi ke 2000ms agar update status & presence realtime
+const unsigned long FB_CMD_INTERVAL_MS = 250UL; // Cek perintah web setiap 250ms agar alat merespon seketika
 const unsigned long FB_BACKOFF_MS = 5000UL;
 const double FB_CMD_MAX_AGE_MS = 30000.0;
 const int FB_TIMEOUT_SOCKET_MS = 3000;
@@ -90,7 +90,8 @@ const int LOG_N = 40;
 
 Preferences prefs;
 WebServer server(80);
-U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+const uint8_t LCD_I2C_ADDR = 0x27; // Ubah ke alamat hasil I2C scan jika berbeda
+LiquidCrystal_I2C lcd(LCD_I2C_ADDR, 16, 2);
 OneWire oneWire(PIN_DS18B20);
 DallasTemperature ds(&oneWire);
 Servo servo1;
@@ -309,8 +310,14 @@ void motor1Off() {
   digitalWrite(PIN_MOTOR_IN4, LOW);
 }
 
+// Konfigurasi level logika relay valve:
+// RELAY_VALVE_OPEN = HIGH (Relay aktif saat HIGH -> katup terbuka)
+// RELAY_VALVE_CLOSE = LOW (Relay mati saat LOW -> katup tertutup rapat)
+#define RELAY_VALVE_OPEN  HIGH
+#define RELAY_VALVE_CLOSE LOW
+
 void forceRelayOff() {
-  digitalWrite(PIN_RELAY, HIGH);
+  digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   valveOn = false;
 }
 
@@ -320,10 +327,10 @@ void setRelay(bool on) {
       valveOn = true;
       valveOnAt = millis();
     }
-    digitalWrite(PIN_RELAY, LOW);
+    digitalWrite(PIN_RELAY, RELAY_VALVE_OPEN);
   } else {
     valveOn = false;
-    digitalWrite(PIN_RELAY, HIGH);
+    digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   }
 }
 
@@ -875,63 +882,74 @@ void historyLoop() {
   fbHistPending = tv && pv && fbHist.ts != 0;
 }
 
-void oledShowBoot() {
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_7x14B_tf);
-  u8g2.drawStr(4, 24, "PAKAN IKAN ESP32");
-  u8g2.setFont(u8g2_font_6x12_tf);
-  u8g2.drawStr(10, 46, "Menyambung WiFi...");
-  u8g2.sendBuffer();
+// LCD 16x2 I2C: setiap baris dipadatkan menjadi 16 karakter.
+// Tulis ulang hanya jika isi berubah untuk mengurangi kedipan.
+void lcdWriteLine(uint8_t row, const char* value) {
+  static char previous[2][17] = {};
+  char line[17];
+  snprintf(line, sizeof(line), "%-16.16s", value);
+  if (strcmp(previous[row], line) == 0) return;
+  lcd.setCursor(0, row);
+  lcd.print(line);
+  memcpy(previous[row], line, sizeof(line));
 }
 
-void oledShowIp(const String &ip) {
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_7x14B_tf);
-  u8g2.drawStr(10, 18, "WiFi Terhubung");
-  u8g2.setFont(u8g2_font_6x12_tf);
-  u8g2.drawStr(6, 38, ip.c_str());
-  u8g2.drawStr(6, 56, "pakanikan.local");
-  u8g2.sendBuffer();
+void lcdShowBoot() {
+  lcdWriteLine(0, "PAKAN IKAN ESP32");
+  lcdWriteLine(1, "Sambung WiFi...");
+}
+
+void lcdShowIp(const String &ip) {
+  lcdWriteLine(0, "WiFi Terhubung");
+  lcdWriteLine(1, ip.c_str());
 }
 
 void lcdLoop() {
   unsigned long now = millis();
   if (now - lastLcd < 1000UL) return;
   lastLcd = now;
-  char pb[8];
-  char tb[8];
-  if (phValid()) snprintf(pb, sizeof(pb), "%.1f", phVal);
-  else snprintf(pb, sizeof(pb), "--");
-  if (tempValid()) snprintf(tb, sizeof(tb), "%.1f", tempVal);
-  else snprintf(tb, sizeof(tb), "--");
-  char clk[12];
-  if (timeValid()) {
-    time_t t = time(nullptr);
-    struct tm tmv;
-    localtime_r(&t, &tmv);
-    snprintf(clk, sizeof(clk), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-  } else {
-    snprintf(clk, sizeof(clk), "--:--:--");
+
+  // Halaman bergantian setiap 4 detik tanpa delay tambahan.
+  static bool pageStarted = false;
+  static bool feedPage = false;
+  static unsigned long pageSince = 0;
+  if (!pageStarted) {
+    pageStarted = true;
+    pageSince = now;
+  } else if (now - pageSince >= 4000UL) {
+    feedPage = !feedPage;
+    pageSince = now;
   }
+
+  char l0[32];
+  char l1[32];
   bool conn = (WiFi.status() == WL_CONNECTED);
-  char l0[28];
-  char l1[24];
-  char l2[24];
-  char l3[28];
-  snprintf(l0, sizeof(l0), "WiFi:%-3s %s", conn ? "OK" : "OFF", clk);
-  snprintf(l1, sizeof(l1), "pH  : %s", pb);
-  snprintf(l2, sizeof(l2), "Suhu: %s C", tb);
-  snprintf(l3, sizeof(l3), "LC~%3dg %s V:%s", (int)(weightDisp + 0.5f), STAGE_LCD[(int)feedState], valveOn ? "ON" : "OFF");
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x12_tf);
-  u8g2.drawStr(0, 11, l0);
-  u8g2.drawHLine(0, 14, 128);
-  u8g2.setFont(u8g2_font_7x14B_tf);
-  u8g2.drawStr(0, 30, l1);
-  u8g2.drawStr(0, 46, l2);
-  u8g2.setFont(u8g2_font_6x12_tf);
-  u8g2.drawStr(0, 62, l3);
-  u8g2.sendBuffer();
+
+  if (!feedPage) {
+    char pb[8];
+    char tb[8];
+    if (phValid()) snprintf(pb, sizeof(pb), "%.1f", phVal);
+    else snprintf(pb, sizeof(pb), "--");
+    if (tempValid()) snprintf(tb, sizeof(tb), "%.1f", tempVal);
+    else snprintf(tb, sizeof(tb), "--");
+    snprintf(l0, sizeof(l0), "pH:%s T:%sC", pb, tb);
+    snprintf(l1, sizeof(l1), "Valve:%s W:%s", valveOn ? "ON" : "OFF", conn ? "OK" : "OFF");
+  } else {
+    char clk[12];
+    if (timeValid()) {
+      time_t t = time(nullptr);
+      struct tm tmv;
+      localtime_r(&t, &tmv);
+      snprintf(clk, sizeof(clk), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    } else {
+      snprintf(clk, sizeof(clk), "--:--:--");
+    }
+    snprintf(l0, sizeof(l0), "W:%s %s", conn ? "OK" : "OFF", clk);
+    // LC~ menandakan berat simulasi, bukan pembacaan HX711 aktual.
+    snprintf(l1, sizeof(l1), "LC~%dg %s", (int)(weightDisp + 0.5f), STAGE_LCD[(int)feedState]);
+  }
+  lcdWriteLine(0, l0);
+  lcdWriteLine(1, l1);
 }
 
 void startMdns() {
@@ -1703,8 +1721,9 @@ void setup() {
   analogSetPinAttenuation(PIN_PH, ADC_11db);
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  u8g2.begin();
-  oledShowBoot();
+  lcd.init();
+  lcd.backlight();
+  lcdShowBoot();
 
   loadAll();
 
@@ -1741,7 +1760,7 @@ void setup() {
     String ip = WiFi.localIP().toString();
     Serial.print("IP: ");
     Serial.println(ip);
-    oledShowIp(ip);
+    lcdShowIp(ip);
     delay(2000);
     addLogf("WiFi terhubung %s", ip.c_str());
   } else {

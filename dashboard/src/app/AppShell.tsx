@@ -9,36 +9,34 @@ import { useClock } from '../hooks/useClock'
 import { useThemeStore } from '../stores/themeStore'
 import { ConnectionBadge } from '../components/Badge'
 import { Icon } from '../components/Icon'
+import { sendCommand } from '../lib/commands'
 
 interface NavItem {
   key: string
   path: string
   label: string
+  shortLabel: string
   icon: string
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: 'ringkasan', path: '/', label: 'Ringkasan', icon: 'dashboard' },
-  { key: 'sensor', path: '/sensor', label: 'Sensor', icon: 'monitoring' },
-  { key: 'pakan', path: '/pakan', label: 'Pakan', icon: 'set_meal' },
-  { key: 'jadwal', path: '/jadwal', label: 'Jadwal', icon: 'schedule' },
-  { key: 'valve', path: '/valve', label: 'Valve', icon: 'valve' },
-  { key: 'pengaturan', path: '/pengaturan', label: 'Pengaturan', icon: 'tune' },
-  { key: 'riwayat', path: '/riwayat', label: 'Riwayat', icon: 'history' },
+  { key: 'ringkasan', path: '/', label: 'Ringkasan', shortLabel: 'Home', icon: 'dashboard' },
+  { key: 'sensor', path: '/sensor', label: 'Sensor', shortLabel: 'Sensor', icon: 'monitoring' },
+  { key: 'pakan', path: '/pakan', label: 'Pakan', shortLabel: 'Pakan', icon: 'set_meal' },
+  { key: 'jadwal', path: '/jadwal', label: 'Jadwal', shortLabel: 'Jadwal', icon: 'schedule' },
+  { key: 'valve', path: '/valve', label: 'Valve', shortLabel: 'Valve', icon: 'valve' },
+  { key: 'pengaturan', path: '/pengaturan', label: 'Pengaturan', shortLabel: 'Atur', icon: 'tune' },
+  { key: 'riwayat', path: '/riwayat', label: 'Riwayat', shortLabel: 'Riwayat', icon: 'history' },
 ]
-
-const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter(
-  (n) => n.key !== 'jadwal' && n.key !== 'riwayat',
-)
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Ringkasan',
-  '/sensor': 'Sensor',
-  '/pakan': 'Pakan',
-  '/jadwal': 'Jadwal',
-  '/valve': 'Valve',
+  '/sensor': 'Sensor Air',
+  '/pakan': 'Kontrol Pakan',
+  '/jadwal': 'Jadwal Pakan',
+  '/valve': 'Katup Valve',
   '/pengaturan': 'Pengaturan',
-  '/riwayat': 'Riwayat',
+  '/riwayat': 'Riwayat Log',
 }
 
 export function AppShell() {
@@ -51,6 +49,9 @@ export function AppShell() {
   const { setUser } = useAuthStore()
 
   async function handleLogout() {
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Keluar dari akun...', type: 'info' } })
+    )
     try {
       await signOut(auth)
     } catch (e) {
@@ -60,7 +61,28 @@ export function AppShell() {
     navigate('/login', { replace: true })
   }
 
+  function handleMuteAlarm() {
+    window.dispatchEvent(
+      new CustomEvent('toast', { detail: { message: 'Membisukan alarm...', type: 'info' } })
+    )
+    sendCommand({
+      type: 'mute',
+      payload: {},
+      onSuccess: () => {
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: 'Alarm berhasil dibisukan', type: 'ok' } })
+        )
+      },
+      onError: (err) => {
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+        )
+      },
+    })
+  }
+
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Pakan Ikan'
+  const isAlarmActive = status.incident || status.sys_level === 3
 
   return (
     <div className="min-h-dvh flex flex-col sm:flex-row bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
@@ -71,7 +93,7 @@ export function AppShell() {
             <div className="w-8 h-8 rounded bg-light-primary/15 dark:bg-dark-primary/15 flex items-center justify-center shrink-0">
               <Icon name="water" className="text-[20px] text-light-primary dark:text-dark-primary" />
             </div>
-            <span className="hidden lg:inline font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight">
+            <span className="hidden lg:inline font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight font-bold">
               Pakan Ikan
             </span>
           </div>
@@ -85,7 +107,7 @@ export function AppShell() {
                 className={({ isActive }) =>
                   `flex items-center justify-center lg:justify-start gap-gutter-md min-h-[44px] px-gutter-sm lg:px-gutter-md rounded transition-colors duration-state-change ${
                     isActive
-                      ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container'
+                      ? 'bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-semibold'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
                   }`
                 }
@@ -114,19 +136,32 @@ export function AppShell() {
       </aside>
 
       {/* Main Workspace */}
-      <div className="flex-1 flex flex-col min-w-0 pb-24 sm:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-16 sm:pb-0">
         {/* Uniform Header */}
-        <header className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md sm:px-gutter-lg py-gutter-md">
-          <div className="max-w-[1280px] mx-auto flex items-center justify-between gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+        <header className="sticky top-0 z-10 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md px-3 sm:px-gutter-lg py-2.5 sm:py-gutter-md">
+          <div className="max-w-[1280px] mx-auto flex items-center justify-between gap-2 sm:gap-gutter-md">
+            <h1 className="font-headline text-base sm:text-headline-lg font-bold text-light-on-surface dark:text-dark-on-surface truncate">
               {pageTitle}
             </h1>
 
-            <div className="flex items-center gap-gutter-sm sm:gap-gutter-md">
+            <div className="flex items-center gap-1.5 sm:gap-gutter-sm shrink-0">
+              {/* Tombol Cepat Bisukan Alarm Jika Alarm Aktif */}
+              {isAlarmActive && (
+                <button
+                  type="button"
+                  onClick={handleMuteAlarm}
+                  title="Bisukan Alarm Buzzer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-bad text-on-bad font-label text-xs font-semibold animate-pulse shadow-sm active:scale-95 transition-all"
+                >
+                  <Icon name="volume_off" className="text-sm" />
+                  <span className="hidden sm:inline">Bisukan Alarm</span>
+                </button>
+              )}
+
               <ConnectionBadge connected={connected} />
 
-              <div className="px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <div className="px-2 py-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+                <span className="font-mono text-[11px] sm:text-mono-sm font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums">
                   {clock}
                 </span>
               </div>
@@ -136,9 +171,9 @@ export function AppShell() {
                 onClick={toggleTheme}
                 aria-label="Ganti tema"
                 title="Ganti tema"
-                className="inline-flex items-center justify-center w-[44px] h-[44px] rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-[40px] sm:h-[40px] rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
-                <Icon name={resolved === 'dark' ? 'light_mode' : 'dark_mode'} />
+                <Icon name={resolved === 'dark' ? 'light_mode' : 'dark_mode'} className="text-[18px] sm:text-[20px]" />
               </button>
 
               <button
@@ -146,16 +181,16 @@ export function AppShell() {
                 onClick={handleLogout}
                 aria-label="Keluar / Logout"
                 title="Keluar / Logout"
-                className="inline-flex items-center justify-center w-[44px] h-[44px] rounded border border-bad/30 dark:border-dark-error/30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-bad dark:text-dark-error transition-colors duration-state-change hover:bg-bad-soft dark:hover:bg-dark-error-container/40"
+                className="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-[40px] sm:h-[40px] rounded border border-bad/30 dark:border-dark-error/30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-bad dark:text-dark-error transition-colors duration-state-change hover:bg-bad-soft dark:hover:bg-dark-error-container/40"
               >
-                <Icon name="logout" />
+                <Icon name="logout" className="text-[18px] sm:text-[20px]" />
               </button>
             </div>
           </div>
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 px-gutter-md sm:px-gutter-lg py-gutter-lg">
+        <main className="flex-1 px-3 sm:px-gutter-lg py-3.5 sm:py-gutter-lg">
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 8 }}
@@ -168,26 +203,28 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (Lengkap 7 Menu) */}
       <nav
         aria-label="Navigasi seluler"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-20 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-xs py-gutter-xs grid grid-cols-5"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-20 border-t border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-lowest/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md px-1 py-1 grid grid-cols-7 gap-0.5 shadow-lg"
       >
-        {BOTTOM_NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.key}
             to={item.path}
             end={item.path === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center min-h-[44px] gap-gutter-xs ${
+              `flex flex-col items-center justify-center min-h-[46px] rounded py-0.5 transition-colors ${
                 isActive
-                  ? 'text-light-primary dark:text-dark-primary'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  ? 'text-light-primary dark:text-dark-primary font-bold bg-light-primary/10 dark:bg-dark-primary/10'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary'
               }`
             }
           >
-            <Icon name={item.icon} />
-            <span className="font-label text-label-sm">{item.label}</span>
+            <Icon name={item.icon} className="text-[19px]" />
+            <span className="font-label text-[9.5px] tracking-tight leading-tight mt-0.5 truncate max-w-full px-0.5">
+              {item.shortLabel}
+            </span>
           </NavLink>
         ))}
       </nav>
