@@ -44,7 +44,9 @@ export function formatCountdown(seconds: number): string {
 }
 
 export function doneAgoText(doneAgo: number, epoch: number): string {
-  if (doneAgo < 0 || !epoch) return '—'
-  const feedEpoch = epoch - doneAgo
+  if (doneAgo < 0) return '—'
+  const nowSec = Math.floor(Date.now() / 1000)
+  const refEpoch = (epoch && Math.abs(nowSec - epoch) < 86400) ? epoch : nowSec
+  const feedEpoch = refEpoch - doneAgo
   return formatTimeWIB(feedEpoch)
 }
