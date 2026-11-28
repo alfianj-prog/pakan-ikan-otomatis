@@ -1,7 +1,7 @@
 {
-  "name": "Pakan Ikan",
-  "short_name": "Pakan Ikan",
-  "description": "Dashboard monitoring dan kontrol pakan ikan otomatis",
+  "name": "Pakan Ikan Lele",
+  "short_name": "Pakan Ikan Lele",
+  "description": "Dashboard monitoring dan kontrol pakan ikan lele otomatis",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0F1413",
@@ -9,9 +9,9 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/logo.png",
       "sizes": "any",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

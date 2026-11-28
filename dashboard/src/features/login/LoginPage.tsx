@@ -14,7 +14,7 @@ function VisualBackground() {
     <div className="absolute inset-0 overflow-hidden bg-dark-surface-container-lowest">
       <img
         src="/login-bg.jpg"
-        alt="Sistem Pakan Ikan Otomatis"
+        alt="Sistem Pakan Ikan Lele Otomatis"
         className="absolute inset-0 w-full h-full object-cover object-left opacity-85"
       />
       <div
@@ -71,11 +71,13 @@ export default function LoginPage() {
           transition={{ delay: 0.2, duration: 0.6, ease: 'easeOut' }}
           className="relative z-10 flex items-center gap-gutter-sm"
         >
-          <div className="w-10 h-10 rounded-md bg-dark-primary/20 border border-dark-primary/40 flex items-center justify-center shrink-0">
-            <Icon name="water" className="text-[22px] text-dark-primary" />
-          </div>
-          <span className="font-headline text-title-md text-dark-on-surface tracking-tight">
-            Pakan Ikan
+          <img
+            src="/logo.png"
+            alt="Logo Pakan Ikan Lele"
+            className="w-10 h-10 rounded-lg object-contain bg-white/90 p-0.5 shrink-0 shadow-sm"
+          />
+          <span className="font-headline text-title-md text-dark-on-surface tracking-tight font-bold">
+            Pakan Ikan Lele
           </span>
         </motion.div>
 
@@ -86,10 +88,10 @@ export default function LoginPage() {
           className="relative z-10 max-w-md pb-4"
         >
           <h2 className="font-headline text-headline-sm text-dark-on-surface font-semibold mb-2">
-            Sistem Pakan & Kualitas Air
+            Sistem Pakan Ikan Lele & Kualitas Air
           </h2>
           <p className="font-body text-body-md text-dark-on-surface-variant/80">
-            Monitoring kondisi kolam dan kendali otomasi pakan ikan secara realtime berbasis IoT.
+            Monitoring kondisi kolam dan kendali otomasi pakan ikan lele secara realtime berbasis IoT.
           </p>
         </motion.div>
       </aside>
@@ -102,11 +104,13 @@ export default function LoginPage() {
             transition={{ delay: 0.1, duration: 0.4 }}
             className="flex lg:hidden items-center gap-gutter-sm"
           >
-            <div className="w-9 h-9 rounded bg-light-primary/15 dark:bg-dark-primary/15 flex items-center justify-center shrink-0">
-              <Icon name="water" className="text-[20px] text-light-primary dark:text-dark-primary" />
-            </div>
-            <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Pakan Ikan
+            <img
+              src="/logo.png"
+              alt="Logo Pakan Ikan Lele"
+              className="w-9 h-9 rounded-md object-contain bg-white/90 p-0.5 shrink-0 shadow-sm"
+            />
+            <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface font-bold">
+              Pakan Ikan Lele
             </span>
           </motion.div>
 

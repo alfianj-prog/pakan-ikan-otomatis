@@ -138,7 +138,7 @@ export function AppShell() {
     })
   }
 
-  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Pakan Ikan'
+  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Pakan Ikan Lele'
   const isAlarmActive = status.incident || status.sys_level === 3
 
   return (
@@ -147,11 +147,13 @@ export function AppShell() {
       <aside className="hidden sm:flex flex-col shrink-0 w-[72px] lg:w-[232px] border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low py-gutter-lg px-gutter-sm lg:px-gutter-md justify-between">
         <div className="flex flex-col gap-gutter-lg">
           <div className="flex items-center gap-gutter-sm px-gutter-sm lg:px-gutter-md h-[44px]">
-            <div className="w-8 h-8 rounded bg-light-primary/15 dark:bg-dark-primary/15 flex items-center justify-center shrink-0">
-              <Icon name="water" className="text-[20px] text-light-primary dark:text-dark-primary" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Logo Pakan Ikan Lele"
+              className="w-8 h-8 rounded-lg object-contain bg-white/90 p-0.5 shrink-0 shadow-sm"
+            />
             <span className="hidden lg:inline font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight font-bold">
-              Pakan Ikan
+              Pakan Ikan Lele
             </span>
           </div>
 

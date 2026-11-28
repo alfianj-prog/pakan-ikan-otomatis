@@ -407,7 +407,7 @@ export default function PengaturanPage() {
           <h2 className="font-title text-sm sm:text-title-md font-semibold text-light-on-surface dark:text-dark-on-surface">Akun & Sesi</h2>
         </div>
         <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Anda sedang masuk ke panel monitoring pakan ikan. Tekan tombol di bawah untuk keluar dari sesi akun ini.
+          Anda sedang masuk ke panel monitoring pakan ikan lele. Tekan tombol di bawah untuk keluar dari sesi akun ini.
         </p>
         <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-end">
           <motion.button

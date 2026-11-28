@@ -1,6 +1,6 @@
-# Sistem Pakan Ikan Otomatis & Monitoring Kualitas Air
+# Sistem Pakan Ikan Lele Otomatis & Monitoring Kualitas Air
 
-Project IoT monitoring kualitas air (pH & suhu) dan sistem pemberian pakan ikan otomatis berbasis ESP32 dan Web Dashboard Realtime (Firebase).
+Project IoT monitoring kualitas air (pH & suhu) dan sistem pemberian pakan ikan lele otomatis berbasis ESP32 dan Web Dashboard Realtime (Firebase).
 
 ---
 
@@ -14,7 +14,7 @@ Project IoT monitoring kualitas air (pH & suhu) dan sistem pemberian pakan ikan 
   Aplikasi Web Dashboard berbasis React + Vite + Tailwind CSS + Firebase Realtime Database:
   - Memonitor nilai sensor (pH, suhu, level pakan) secara realtime.
   - Kontrol manual buka/tutup valve dan manual feed.
-  - Pengaturan jadwal pakan otomatis, batas threshold sensor, dan durasi respons alarm.
+  - Pengaturan jadwal pakan ikan lele otomatis, batas threshold sensor, dan durasi respons alarm.
   - Riwayat aktivitas dan log sistem.
 
 ---
