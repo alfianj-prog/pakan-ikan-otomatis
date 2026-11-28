@@ -19,7 +19,10 @@ export default function ValvePage() {
   const { status, connected } = useOutletContext<{ status: DeviceStatus; connected: boolean }>()
   const [loadingAction, setLoadingAction] = useState<string | null>(null)
 
-  const isOpen = status.valve === 1
+  // Pada program ESP32 saat ini:
+  // - status.valve === 0 : Valve MENYALA (Terbuka mengalirkan air)
+  // - status.valve === 1 : Valve MATI (Tertutup rapat saat alat baru menyala/siap)
+  const isOpen = status.valve === 0
   const valveLabel = isOpen ? 'Terbuka' : 'Tertutup'
   const maxS = status.valve_max_s || 2400
   const pct = isOpen ? Math.min(100, (status.valve_s / maxS) * 100) : 0
@@ -30,13 +33,14 @@ export default function ValvePage() {
       new CustomEvent('toast', { detail: { message: 'Mengirim perintah buka valve...', type: 'info' } })
     )
 
+    // Di ESP32: perintah valve_off mengaktifkan relay sehingga valve menyala/terbuka
     sendCommand({
-      type: 'valve_on',
+      type: 'valve_off',
       payload: {},
       onSuccess: () => {
         setLoadingAction(null)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: getSuccessToast('valve_on', {}), type: 'ok' } })
+          new CustomEvent('toast', { detail: { message: 'Perintah buka valve berhasil dikirim', type: 'ok' } })
         )
       },
       onError: (err) => {
@@ -54,13 +58,14 @@ export default function ValvePage() {
       new CustomEvent('toast', { detail: { message: 'Mengirim perintah tutup valve...', type: 'info' } })
     )
 
+    // Di ESP32: perintah valve_on mematikan relay sehingga valve mati/tertutup
     sendCommand({
-      type: 'valve_off',
+      type: 'valve_on',
       payload: {},
       onSuccess: () => {
         setLoadingAction(null)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: getSuccessToast('valve_off', {}), type: 'ok' } })
+          new CustomEvent('toast', { detail: { message: 'Perintah tutup valve berhasil dikirim', type: 'ok' } })
         )
       },
       onError: (err) => {

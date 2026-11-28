@@ -190,7 +190,8 @@ export default function RingkasanPage() {
 
   const stageLabel = STAGE_MAP[status.stage] ?? 'Siaga'
   const lastFeed = status.done_ago >= 0 ? doneAgoText(status.done_ago, status.epoch) : formatTimeWIB(0)
-  const valveLabel = status.valve === 1 ? 'Terbuka' : 'Tertutup'
+  const isValveOpen = status.valve === 0
+  const valveLabel = isValveOpen ? 'Terbuka' : 'Tertutup'
   const sysOk = status.sys_level <= 1
   const hasIncident = status.incident || status.sys_level === 3
 
@@ -234,11 +235,12 @@ export default function RingkasanPage() {
       label: 'Valve Air',
       icon: 'valve',
       value: valveLabel,
-      sub: status.uptime > 0 && status.uptime <= 60 && status.valve === 0
-        ? `Proteksi Boot (${Math.max(1, 60 - status.uptime)}s)`
-        : status.valve === 1
-          ? `${status.valve_s} dtk`
-          : 'Tertutup rapat',
+      sub:
+        status.uptime > 0 && status.uptime <= 60 && !isValveOpen
+          ? `Proteksi Boot (${Math.max(1, 60 - status.uptime)}s)`
+          : isValveOpen
+            ? `${status.valve_s} dtk`
+            : 'Tertutup rapat',
       isLink: true,
     },
     {
