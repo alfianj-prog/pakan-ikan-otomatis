@@ -1,7 +1,23 @@
-import { ref, push, serverTimestamp, onValue, remove } from 'firebase/database'
+import { ref, push, serverTimestamp, onValue, remove, set } from 'firebase/database'
 import { db } from './firebase'
 import { DEVICE_PATH, COMMAND_TIMEOUT_MS } from './constants'
 import type { CommandType, CommandResult } from '../types/database'
+
+// Set global untuk tracking command aktif agar bisa dibersihkan saat halaman ditutup
+const activeCommandRefs = new Set<string>()
+
+// Saat halaman akan ditutup, bersihkan semua command yang belum diproses
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    activeCommandRefs.forEach((path) => {
+      // Gunakan navigator.sendBeacon tidak bisa untuk Firebase, jadi kita remove di sini
+      // Ini best-effort: jika browser menutup terlalu cepat, cleanup dilakukan saat web dibuka lagi
+      try {
+        remove(ref(db, path))
+      } catch { /* ignore */ }
+    })
+  })
+}
 
 interface SendCommandOptions {
   type: CommandType
@@ -19,14 +35,16 @@ export async function sendCommand({ type, payload, onSuccess, onError }: SendCom
     return
   }
 
-  await import('firebase/database').then(({ set }) =>
-    set(newRef, { type, payload, createdAt: serverTimestamp() })
-  )
+  const cmdPath = `${DEVICE_PATH}/commands/${commandId}`
+  activeCommandRefs.add(cmdPath)
+
+  await set(newRef, { type, payload, createdAt: serverTimestamp() })
 
   const resultRef = ref(db, `${DEVICE_PATH}/results/${commandId}`)
 
   const timeout = setTimeout(() => {
     unsubscribe()
+    activeCommandRefs.delete(cmdPath)
     remove(newRef)
     onError?.('Perangkat tidak merespons')
   }, COMMAND_TIMEOUT_MS)
@@ -34,6 +52,7 @@ export async function sendCommand({ type, payload, onSuccess, onError }: SendCom
   const unsubscribe = onValue(resultRef, (snap) => {
     if (!snap.exists()) return
     clearTimeout(timeout)
+    activeCommandRefs.delete(cmdPath)
     const result = snap.val() as CommandResult
     if (result.ok) {
       onSuccess?.(result)

@@ -1,13 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { signOut } from 'firebase/auth'
-import { auth } from '../lib/firebase'
+import { ref, get, remove } from 'firebase/database'
+import { auth, db } from '../lib/firebase'
 import { useAuthStore } from '../stores/authStore'
 import { useStatus } from '../hooks/useStatus'
 import { usePresence } from '../hooks/usePresence'
 import { useClock } from '../hooks/useClock'
 import { useThemeStore } from '../stores/themeStore'
+import { DEVICE_PATH } from '../lib/constants'
 import { ConnectionBadge } from '../components/Badge'
 import { Icon } from '../components/Icon'
 import { sendCommand } from '../lib/commands'
@@ -49,11 +51,49 @@ export function AppShell() {
   const navigate = useNavigate()
   const { setUser } = useAuthStore()
 
-  // Sinkronkan waktu realtime ke ESP32 jika belum tersinkron
+  // Ref agar time sync & cleanup hanya dilakukan SATU KALI per sesi
+  const timeSyncDone = useRef(false)
+  const cleanupDone = useRef(false)
+
+  // Bersihkan command & result yatim piatu di Firebase saat pertama kali connect
+  // agar ESP32 tidak memproses perintah sisa dari sesi web sebelumnya
   useEffect(() => {
-    if (!connected) return
+    if (!connected || cleanupDone.current) return
+    cleanupDone.current = true
+
+    const commandsRef = ref(db, `${DEVICE_PATH}/commands`)
+    const resultsRef = ref(db, `${DEVICE_PATH}/results`)
+
+    // Hapus semua command & result yatim piatu yang tertinggal
+    get(commandsRef).then((snap) => {
+      if (snap.exists()) {
+        const cmds = snap.val() as Record<string, unknown>
+        const now = Date.now()
+        Object.entries(cmds).forEach(([key, val]) => {
+          const cmd = val as Record<string, unknown>
+          const createdAt = typeof cmd.createdAt === 'number' ? cmd.createdAt : 0
+          // Hapus command yang lebih tua dari 30 detik (sesuai FB_CMD_MAX_AGE_MS ESP32)
+          if (now - createdAt > 30_000 || createdAt === 0) {
+            remove(ref(db, `${DEVICE_PATH}/commands/${key}`))
+          }
+        })
+      }
+    }).catch(() => { /* ignore cleanup errors */ })
+
+    get(resultsRef).then((snap) => {
+      if (snap.exists()) {
+        // Hapus semua result lama yang tidak terpakai
+        remove(resultsRef)
+      }
+    }).catch(() => { /* ignore cleanup errors */ })
+  }, [connected])
+
+  // Sinkronkan waktu realtime ke ESP32 — hanya SEKALI per sesi web
+  useEffect(() => {
+    if (!connected || timeSyncDone.current) return
     const nowSec = Math.floor(Date.now() / 1000)
     if (!status.epoch || Math.abs(nowSec - status.epoch) > 60) {
+      timeSyncDone.current = true
       sendCommand({
         type: 'time',
         payload: { epoch: nowSec },
