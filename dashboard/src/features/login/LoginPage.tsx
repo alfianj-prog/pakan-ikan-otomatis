@@ -11,13 +11,14 @@ const IS_SIM = import.meta.env.VITE_SIMULATION === 'true'
 
 function VisualBackground() {
   return (
-    <div className="absolute inset-0 overflow-hidden bg-gradient-to-br from-dark-surface-container-lowest via-dark-surface to-dark-surface-container-low">
-      <div
-        className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-dark-primary/10 blur-3xl pointer-events-none"
-        aria-hidden="true"
+    <div className="absolute inset-0 overflow-hidden bg-dark-surface-container-lowest">
+      <img
+        src="/login-bg.jpg"
+        alt="Sistem Pakan Ikan Otomatis"
+        className="absolute inset-0 w-full h-full object-cover object-left opacity-85"
       />
       <div
-        className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-dark-primary/5 blur-3xl pointer-events-none"
+        className="absolute inset-0 bg-gradient-to-t from-dark-surface via-dark-surface/30 to-transparent"
         aria-hidden="true"
       />
     </div>
