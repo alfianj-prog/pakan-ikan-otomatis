@@ -190,8 +190,8 @@ export default function RingkasanPage() {
 
   const stageLabel = STAGE_MAP[status.stage] ?? 'Siaga'
   const lastFeed = status.done_ago >= 0 ? doneAgoText(status.done_ago, status.epoch) : formatTimeWIB(0)
-  // Logika relay terbalik: valve=0 fisiknya TERBUKA, valve=1 fisiknya TERTUTUP
-  const isValveOpen = status.valve === 0
+  // Sesuai ESP32: valve=1 = terbuka, valve=0 = tertutup
+  const isValveOpen = status.valve === 1
   const valveLabel = isValveOpen ? 'Terbuka' : 'Tertutup'
   const sysOk = status.sys_level <= 1
   const hasIncident = status.incident || status.sys_level === 3
@@ -238,9 +238,9 @@ export default function RingkasanPage() {
       value: valveLabel,
       sub:
         status.uptime > 0 && status.uptime <= 60
-          ? `Proteksi Boot (${Math.max(1, 60 - status.uptime)}s)`
+          ? `Boot Guard (${Math.max(1, 60 - status.uptime)}s)`
           : isValveOpen
-            ? `${status.valve_s > 0 ? status.valve_s + ' dtk' : 'Mengalir'}`
+            ? `Terbuka ${status.valve_s} dtk`
             : 'Tertutup rapat',
       isLink: true,
     },

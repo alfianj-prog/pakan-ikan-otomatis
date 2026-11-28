@@ -19,12 +19,8 @@ export default function ValvePage() {
   const { status, connected } = useOutletContext<{ status: DeviceStatus; connected: boolean }>()
   const [loadingAction, setLoadingAction] = useState<string | null>(null)
 
-  // Kompensasi logika relay terbalik di hardware:
-  // Relay modul active-HIGH, tapi kode ESP32 pakai active-LOW (open-drain).
-  // Fisiknya: valve=1 (ESP32 bilang ON) → relay ternyata TERTUTUP secara fisik
-  //           valve=0 (ESP32 bilang OFF) → relay ternyata TERBUKA secara fisik
-  // Jadi di web kita BALIK tampilannya:
-  const isOpen = status.valve === 0
+  // Sesuai ESP32: valve=1 = terbuka, valve=0 = tertutup
+  const isOpen = status.valve === 1
   const valveLabel = isOpen ? 'Terbuka' : 'Tertutup'
   const maxS = status.valve_max_s || 2400
   const pct = isOpen ? Math.min(100, (status.valve_s / maxS) * 100) : 0
@@ -35,10 +31,8 @@ export default function ValvePage() {
       new CustomEvent('toast', { detail: { message: 'Mengirim perintah buka valve...', type: 'info' } })
     )
 
-    // Kirim valve_off ke ESP32 karena logika relay terbalik:
-    // valve_off → setRelay(false) → HIGH → relay mati → valve fisik TERBUKA
     sendCommand({
-      type: 'valve_off',
+      type: 'valve_on',
       payload: {},
       onSuccess: () => {
         setLoadingAction(null)
@@ -61,10 +55,8 @@ export default function ValvePage() {
       new CustomEvent('toast', { detail: { message: 'Mengirim perintah tutup valve...', type: 'info' } })
     )
 
-    // Kirim valve_on ke ESP32 karena logika relay terbalik:
-    // valve_on → setRelay(true) → LOW → relay aktif → valve fisik TERTUTUP
     sendCommand({
-      type: 'valve_on',
+      type: 'valve_off',
       payload: {},
       onSuccess: () => {
         setLoadingAction(null)
@@ -127,12 +119,12 @@ export default function ValvePage() {
                 Penjaga Boot Aktif ({Math.max(1, 60 - status.uptime)} dtk tersisa)
               </span>
               <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Alat baru menyala. Valve otomatis dinonaktifkan sementara selama masa stabilisasi sensor.
+                Alat baru menyala. Valve otomatis diblokir selama masa stabilisasi sensor.
               </span>
             </div>
           </div>
           <span className="shrink-0 px-2.5 py-1 rounded bg-light-primary/20 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary text-xs font-mono font-bold">
-            BOOT
+            GUARD
           </span>
         </motion.div>
       )}
