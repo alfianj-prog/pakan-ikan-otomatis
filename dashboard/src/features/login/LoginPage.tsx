@@ -96,8 +96,21 @@ export default function LoginPage() {
         </motion.div>
       </aside>
 
-      <div className="flex flex-col justify-between p-gutter-lg sm:p-gutter-xl bg-light-surface dark:bg-dark-surface">
-        <header className="flex items-center justify-between lg:justify-end">
+      <div className="relative flex flex-col justify-between p-gutter-lg sm:p-gutter-xl bg-light-surface dark:bg-dark-surface overflow-hidden min-h-dvh">
+        {/* Background Image khusus Mobile & Layar Kecil (< lg) */}
+        <div className="lg:hidden absolute inset-0 z-0 overflow-hidden pointer-events-none">
+          <img
+            src="/login-bg.jpg"
+            alt=""
+            className="w-full h-full object-cover object-left opacity-45 dark:opacity-35"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-t from-light-surface via-light-surface/80 to-light-surface/60 dark:from-dark-surface dark:via-dark-surface/80 dark:to-dark-surface/60"
+            aria-hidden="true"
+          />
+        </div>
+
+        <header className="relative z-10 flex items-center justify-between lg:justify-end">
           <motion.div
             initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
@@ -129,12 +142,12 @@ export default function LoginPage() {
           </motion.button>
         </header>
 
-        <main className="flex-1 flex items-center justify-center py-gutter-xl">
+        <main className="relative z-10 flex-1 flex items-center justify-center py-gutter-xl">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.5, ease: 'easeOut' }}
-            className="w-full max-w-sm flex flex-col gap-gutter-xl"
+            className="w-full max-w-sm flex flex-col gap-gutter-lg sm:gap-gutter-xl p-6 sm:p-0 rounded-2xl bg-light-surface/85 dark:bg-dark-surface-container-low/85 sm:bg-transparent sm:dark:bg-transparent backdrop-blur-md sm:backdrop-blur-none border border-light-outline-variant/60 dark:border-dark-outline-variant/60 sm:border-0 shadow-xl sm:shadow-none"
           >
             <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
               Masuk
