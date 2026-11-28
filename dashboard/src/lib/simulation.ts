@@ -26,7 +26,7 @@ const BASE_STATUS: DeviceStatus = {
   t_max: 30,
   stab_need: 60,
   valve_max_s: 2400,
-  valve: 1,
+  valve: 0,
   valve_want: 0,
   valve_s: 0,
   appr: 0,

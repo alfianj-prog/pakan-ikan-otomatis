@@ -15,7 +15,7 @@ const DEFAULT_STATUS: DeviceStatus = {
   ph: 0, ph_ok: false, ph_v: 0, ph_state: 0,
   ph_min: 6.5, ph_max: 8.5, t_min: 25, t_max: 32,
   stab_need: 60, valve_max_s: 2400,
-  valve: 1, valve_want: 0, valve_s: 0,
+  valve: 0, valve_want: 0, valve_s: 0,
   appr: 0, appr_id: 0, appr_left: 0,
   incident: false, stable_s: 0, muted: false,
   sys_level: 1, sys_text: '',

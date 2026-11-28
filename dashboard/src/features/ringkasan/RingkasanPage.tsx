@@ -190,7 +190,7 @@ export default function RingkasanPage() {
 
   const stageLabel = STAGE_MAP[status.stage] ?? 'Siaga'
   const lastFeed = status.done_ago >= 0 ? doneAgoText(status.done_ago, status.epoch) : formatTimeWIB(0)
-  const isValveOpen = status.valve === 0
+  const isValveOpen = status.valve === 1
   const valveLabel = isValveOpen ? 'Terbuka' : 'Tertutup'
   const sysOk = status.sys_level <= 1
   const hasIncident = status.incident || status.sys_level === 3

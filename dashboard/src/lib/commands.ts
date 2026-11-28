@@ -55,8 +55,8 @@ export function getSuccessToast(type: CommandType, payload: Record<string, unkno
       if (payload.reset) return 'Kalibrasi direset'
       return `Titik ${payload.point} dicatat`
     }
-    case 'valve_on': return 'Valve ditutup'
-    case 'valve_off': return 'Valve dibuka'
+    case 'valve_on': return 'Valve dibuka'
+    case 'valve_off': return 'Valve ditutup'
     case 'valve_cancel': return 'Dibatalkan'
     case 'mute': return 'Alarm dibisukan'
     case 'time': return 'Waktu alat disinkronkan'
