@@ -13,12 +13,12 @@ function PondVisual() {
   return (
     <div className="absolute inset-0 overflow-hidden">
       <img
-        src="https://lh3.googleusercontent.com/aida/ALJJyrB1R5XBTXeaKGRw1LIo1ztVS9jOi6JyVv3INmaiH0EnWZ8MePeWids9MIE6s6bMJfzaHySFO1PYGUq4nIRbUNgiPrImzSX0c9UL3o4zyvUSvRV6Px6reFf8a25_4S10ZHNQVysEPM5SLTn8FqMN-Sf9EbxKTMfZvrxU3t2NQjpDhEphvEUla8Ivp9BRoHLVFh8t4knZfIRGkZjL9w8jX5DZ563JUi9qFaSF0nX7sGnf9NXAW42Ca1aYzNAA4fA"
-        alt="Permukaan air kolam"
-        className="absolute inset-0 w-full h-full object-cover opacity-75"
+        src="/login-bg.jpg"
+        alt="Kolam ikan"
+        className="absolute inset-0 w-full h-full object-cover opacity-65"
       />
       <div
-        className="absolute inset-0 bg-gradient-to-t from-dark-surface via-dark-surface/35 to-dark-surface/60"
+        className="absolute inset-0 bg-gradient-to-t from-dark-surface via-dark-surface/50 to-dark-surface/30"
         aria-hidden="true"
       />
     </div>
@@ -82,18 +82,15 @@ export default function LoginPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 0.6, ease: 'easeOut' }}
-          className="relative z-10 flex items-center gap-gutter-md"
+          transition={{ delay: 0.4, duration: 0.6, ease: 'easeOut' }}
+          className="relative z-10 max-w-md pb-4"
         >
-          <span role="status" className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-ok-soft text-on-ok-soft">
-            <span className="w-2 h-2 rounded-full bg-ok animate-pulse-gentle" />
-            <span className="font-label text-label-sm">Connect</span>
-          </span>
-          <div className="flex items-center gap-gutter-md px-gutter-md py-gutter-xs rounded-full bg-dark-surface-container-low/90 border border-dark-outline-variant">
-            <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">pH 7.12</span>
-            <span className="text-dark-outline" aria-hidden="true">·</span>
-            <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">27.4 °C</span>
-          </div>
+          <h2 className="font-headline text-headline-sm text-dark-on-surface font-semibold mb-2">
+            Sistem Pakan & Kualitas Air
+          </h2>
+          <p className="font-body text-body-md text-dark-on-surface-variant/80">
+            Monitoring kondisi kolam dan kendali otomasi pakan ikan secara realtime berbasis IoT.
+          </p>
         </motion.div>
       </aside>
 
