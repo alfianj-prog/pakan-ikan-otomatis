@@ -234,7 +234,11 @@ export default function RingkasanPage() {
       label: 'Valve Air',
       icon: 'valve',
       value: valveLabel,
-      sub: status.valve === 1 ? `${status.valve_s} dtk` : undefined,
+      sub: status.uptime > 0 && status.uptime <= 60 && status.valve === 0
+        ? `Proteksi Boot (${Math.max(1, 60 - status.uptime)}s)`
+        : status.valve === 1
+          ? `${status.valve_s} dtk`
+          : 'Tertutup rapat',
       isLink: true,
     },
     {

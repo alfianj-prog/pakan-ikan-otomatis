@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { signOut } from 'firebase/auth'
@@ -60,6 +60,36 @@ export function AppShell() {
       })
     }
   }, [connected, status.epoch])
+
+  // Saat alat baru mulai menyala (uptime <= 60 dtk) atau baru boot,
+  // pastikan valve menutup rapat sesuai permintaan pengguna.
+  const bootClosedRef = useRef<boolean>(false)
+  const lastUptimeRef = useRef<number>(0)
+  useEffect(() => {
+    if (!connected) {
+      bootClosedRef.current = false
+      return
+    }
+
+    // Deteksi bila alat baru saja restart/reboot (uptime turun kembali)
+    if (status.uptime < lastUptimeRef.current) {
+      bootClosedRef.current = false
+    }
+    lastUptimeRef.current = status.uptime
+
+    // Jika alat dalam fase awal mulai menyala (uptime <= 60 detik)
+    if (status.uptime > 0 && status.uptime <= 60) {
+      if (!bootClosedRef.current || status.valve === 1) {
+        bootClosedRef.current = true
+        sendCommand({
+          type: 'valve_off',
+          payload: { reason: 'boot_close' },
+        })
+      }
+    } else if (status.uptime > 60) {
+      bootClosedRef.current = true
+    }
+  }, [connected, status.uptime, status.valve])
 
   async function handleLogout() {
     window.dispatchEvent(

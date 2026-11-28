@@ -105,6 +105,29 @@ export default function ValvePage() {
       animate="visible"
       className="max-w-[1280px] mx-auto flex flex-col gap-3.5 sm:gap-gutter-lg"
     >
+      {/* Banner Penjaga Booting (Boot Guard 60 Detik Awal) */}
+      {status.uptime > 0 && status.uptime <= 60 && (
+        <motion.div
+          variants={fadeUp}
+          className="rounded-lg p-3 sm:p-3.5 bg-light-primary/10 dark:bg-dark-primary/10 border border-light-primary/30 dark:border-dark-primary/30 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <Icon name="shield" className="text-light-primary dark:text-dark-primary text-xl" />
+            <div className="flex flex-col">
+              <span className="font-semibold text-xs sm:text-sm text-light-primary dark:text-dark-primary">
+                Penjaga Boot Aktif ({Math.max(1, 60 - status.uptime)} dtk tersisa)
+              </span>
+              <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Alat baru mulai menyala. Katup valve dipastikan tertutup rapat untuk mencegah aliran air yang tidak disengaja.
+              </span>
+            </div>
+          </div>
+          <span className="shrink-0 px-2.5 py-1 rounded bg-light-primary/20 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary text-xs font-mono font-bold">
+            TERTUTUP
+          </span>
+        </motion.div>
+      )}
+
       {/* Banner Insiden Jika Ada */}
       {status.incident && (
         <motion.div

@@ -32,7 +32,7 @@
 #define PIN_BUZZER 25
 #define PIN_DS18B20 26
 #define PIN_MOTOR_IN3 27
-#define PIN_RELAY 32
+#define PIN_RELAY 16   // DIPINDAHKAN dari GPIO32 ke GPIO16
 #define PIN_SERVO2 33
 #define PIN_PH 34
 
@@ -69,6 +69,9 @@ const unsigned long TEMP_READ_DELAY_MS = 800UL;
 const unsigned long TEMP_STALE_MS = 8000UL;
 const unsigned long SENSOR_FAULT_MS = 15000UL;
 const unsigned long VALVE_HARD_MS = 2400000UL;
+// Setelah alat menyala, valve TIDAK boleh membuka otomatis selama jeda ini
+// (memberi waktu probe pH stabil dan mencegah pembukaan akibat bacaan awal).
+const unsigned long VALVE_BOOT_GUARD_MS = 60000UL;
 
 const int S1_TUTUP = 80;
 const int S1_BUKA = 50;
@@ -197,6 +200,7 @@ bool valveOn = false;
 unsigned long valveOnAt = 0;
 bool valveLock = false;
 bool valveManual = false;
+unsigned long bootAt = 0;
 
 bool apprRunning = false;
 bool apprCancelled = false;
@@ -316,6 +320,17 @@ void motor1Off() {
 // - HIGH (3.3V/5V): Relay MATI  -> Kontak COM ke NO terputus  -> Valve MATI (Tertutup rapat)
 #define RELAY_VALVE_OPEN  LOW
 #define RELAY_VALVE_CLOSE HIGH
+
+// Dipanggil paling awal di setup(): level HIGH (valve mati) ditulis sebelum dan
+// sesudah pin dijadikan output, sehingga tidak ada level LOW yang sempat keluar.
+void initRelaySafe() {
+  digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
+  pinMode(PIN_RELAY, OUTPUT);
+  digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
+  valveOn = false;
+  valveManual = false;
+  valveLock = false;
+}
 
 void forceRelayOff() {
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
@@ -694,6 +709,12 @@ void incidentLoop() {
 
 void valveLoop() {
   unsigned long now = millis();
+
+  // Penjaga hardware: selama valve seharusnya mati, level relay ditegaskan ulang
+  // setiap putaran loop agar glitch/noise (mis. lonjakan induktif solenoid)
+  // tidak bisa membiarkan valve terbuka.
+  if (!valveOn) digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
+
   if (valveOn) {
     unsigned long lim = (unsigned long)S.valveMaxMin * 60000UL;
     if (lim > VALVE_HARD_MS) lim = VALVE_HARD_MS;
@@ -707,7 +728,8 @@ void valveLoop() {
       addLogf("Valve tutup: sensor fault");
     }
   }
-  if (!valveOn && !valveManual && g_incidentActive && phValid() && phState != 0 && !sensorFault && !valveLock) {
+  bool bootGuard = (now - bootAt) < VALVE_BOOT_GUARD_MS;
+  if (!valveOn && !valveManual && !bootGuard && g_incidentActive && phValid() && phState != 0 && !sensorFault && !valveLock) {
     setRelay(true);
     addLogf("Valve buka otomatis pH %.1f", phVal);
   }
@@ -1333,6 +1355,23 @@ bool fbTaskCommands() {
   FirebaseJson cmdObj;
   cmdObj.setJsonData(cmdPayloadRaw);
 
+  FirebaseJsonData cmdTypeData;
+  cmdObj.get(cmdTypeData, "type");
+  String cmdType = cmdTypeData.stringValue;
+
+  // Selama jam belum sinkron (umumnya tepat setelah boot), umur perintah tidak bisa
+  // diperiksa, sehingga perintah lama yang tertinggal di antrean (mis. valve_on)
+  // bisa tereksekusi. Hanya perintah yang aman yang diproses; sisanya dibuang.
+  if (!timeValid()) {
+    bool safeType = (cmdType == "time" || cmdType == "valve_off" || cmdType == "valve_cancel" || cmdType == "mute");
+    if (!safeType) {
+      lastDoneCmdId = commandId;
+      fbMark(Firebase.RTDB.deleteNode(&fbdoWrite, cmdPath.c_str()));
+      addLogf("Perintah dibuang: waktu belum sinkron");
+      return true;
+    }
+  }
+
   FirebaseJsonData createdData;
   if (timeValid() && cmdObj.get(createdData, "createdAt")) {
     double createdMs = createdData.doubleValue;
@@ -1343,10 +1382,6 @@ bool fbTaskCommands() {
       return true;
     }
   }
-
-  FirebaseJsonData cmdTypeData;
-  cmdObj.get(cmdTypeData, "type");
-  String cmdType = cmdTypeData.stringValue;
 
   FirebaseJsonData payloadData;
   FirebaseJson payloadObj;
@@ -1719,9 +1754,9 @@ void handleNotFound() {
 }
 
 void setup() {
-  digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
-  pinMode(PIN_RELAY, OUTPUT);
-  forceRelayOff();
+  // PALING AWAL: pastikan valve mati sebelum apa pun dijalankan.
+  initRelaySafe();
+  bootAt = millis();
 
   Serial.begin(115200);
   delay(50);
