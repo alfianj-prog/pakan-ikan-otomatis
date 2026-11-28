@@ -319,18 +319,22 @@ void motor1Off() {
 // - LOW  : Relay AKTIF -> COM ke NO tersambung -> Valve MENYALA (Terbuka)
 // - HIGH : Relay MATI  -> COM ke NO terputus  -> Valve MATI (Tertutup rapat)
 //
-// Pin relay dipakai dalam mode OPEN-DRAIN:
-// - digitalWrite(HIGH) = pin dilepas (high-Z); level 5V ditahan oleh rangkaian modul,
-//   sehingga HIGH 3,3V ESP32 tidak lagi "kurang tinggi" untuk melepas relay 5V.
-// - digitalWrite(LOW)  = pin ditarik ke GND -> relay aktif.
+// Pin relay dipakai dalam mode OUTPUT biasa (push-pull):
+// - digitalWrite(HIGH) = pin 3.3V -> relay mati (kebanyakan modul relay 5V tetap
+//   mengenali 3.3V sebagai HIGH; jika tidak, pasang resistor pull-up 10kΩ ke 5V).
+// - digitalWrite(LOW)  = pin 0V   -> relay aktif.
+//
+// Catatan: Mode OUTPUT_OPEN_DRAIN sebelumnya tidak reliabel pada beberapa board
+//          karena sinyal LOW open-drain tidak cukup kuat men-drive input relay.
+//          Jika board pakai PSRAM (ESP32-WROVER), ganti PIN_RELAY ke GPIO14.
 #define RELAY_VALVE_OPEN  LOW
 #define RELAY_VALVE_CLOSE HIGH
 
 // Dipanggil paling awal di setup(): level HIGH (valve mati) ditulis sebelum dan
-// sesudah pin dijadikan output open-drain, sehingga tidak ada level LOW yang sempat keluar.
+// sesudah pin dijadikan output, sehingga tidak ada level LOW yang sempat keluar.
 void initRelaySafe() {
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
-  pinMode(PIN_RELAY, OUTPUT_OPEN_DRAIN);
+  pinMode(PIN_RELAY, OUTPUT);
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   valveOn = false;
   valveManual = false;
