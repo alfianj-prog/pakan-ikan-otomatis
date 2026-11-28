@@ -66,18 +66,18 @@ export async function sendCommand({ type, payload, onSuccess, onError }: SendCom
 
 export function getSuccessToast(type: CommandType, payload: Record<string, unknown>): string {
   switch (type) {
-    case 'feed': return `Pakan ${payload.g ?? ''} g dimulai`
-    case 'tare': return 'Tare selesai'
-    case 'schedule': return 'Jadwal tersimpan'
-    case 'settings': return 'Tersimpan'
+    case 'feed': return `Pakan ${payload.g ?? ''} g berhasil dimulai`
+    case 'tare': return 'Timbangan berhasil dinolkan (Tare)'
+    case 'schedule': return 'Jadwal pakan berhasil disimpan'
+    case 'settings': return 'Pengaturan batas air & alarm berhasil disimpan ke alat'
     case 'cal': {
-      if (payload.reset) return 'Kalibrasi direset'
-      return `Titik ${payload.point} dicatat`
+      if (payload.reset) return 'Kalibrasi pH berhasil direset'
+      return `Kalibrasi pH titik ${payload.point} berhasil dicatat`
     }
-    case 'valve_on': return 'Valve dibuka'
-    case 'valve_off': return 'Valve ditutup'
-    case 'valve_cancel': return 'Dibatalkan'
-    case 'mute': return 'Alarm dibisukan'
-    case 'time': return 'Waktu alat disinkronkan'
+    case 'valve_on': return 'Valve berhasil dibuka'
+    case 'valve_off': return 'Valve berhasil ditutup'
+    case 'valve_cancel': return 'Persetujuan valve dibatalkan'
+    case 'mute': return 'Alarm buzzer berhasil dibisukan'
+    case 'time': return 'Waktu alat berhasil disinkronkan'
   }
 }

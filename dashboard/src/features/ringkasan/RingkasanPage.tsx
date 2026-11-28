@@ -1,11 +1,11 @@
-import { useOutletContext } from 'react-router-dom'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { useOutletContext, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { StatusBadge } from '../../components/Badge'
 import { Icon } from '../../components/Icon'
 import { STAGE_MAP } from '../../lib/constants'
 import { doneAgoText, formatTimeWIB } from '../../lib/format'
-import { sendCommand } from '../../lib/commands'
+import { sendCommand, getSuccessToast } from '../../lib/commands'
 import type { DeviceStatus } from '../../types/database'
 
 function statusVariant(state: number): 'ok' | 'warn' | 'bad' {
@@ -187,6 +187,7 @@ function GaugeCard({
 
 export default function RingkasanPage() {
   const { status, connected } = useOutletContext<{ status: DeviceStatus; connected: boolean }>()
+  const [isMuting, setIsMuting] = useState(false)
 
   const stageLabel = STAGE_MAP[status.stage] ?? 'Siaga'
   const lastFeed = status.done_ago >= 0 ? doneAgoText(status.done_ago, status.epoch) : formatTimeWIB(0)
@@ -197,18 +198,21 @@ export default function RingkasanPage() {
   const hasIncident = status.incident || status.sys_level === 3
 
   function handleMuteAlarm() {
+    setIsMuting(true)
     window.dispatchEvent(
-      new CustomEvent('toast', { detail: { message: 'Membisukan alarm...', type: 'info' } })
+      new CustomEvent('toast', { detail: { message: 'Membisukan alarm buzzer...', type: 'info' } })
     )
     sendCommand({
       type: 'mute',
       payload: {},
       onSuccess: () => {
+        setIsMuting(false)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: 'Alarm berhasil dibisukan', type: 'ok' } })
+          new CustomEvent('toast', { detail: { message: getSuccessToast('mute', {}), type: 'ok' } })
         )
       },
       onError: (err) => {
+        setIsMuting(false)
         window.dispatchEvent(
           new CustomEvent('toast', { detail: { message: `Gagal membisukan: ${err}`, type: 'bad' } })
         )
@@ -275,11 +279,11 @@ export default function RingkasanPage() {
           <button
             type="button"
             onClick={handleMuteAlarm}
-            disabled={!connected}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-bad text-on-bad text-xs font-semibold hover:bg-bad/90 active:scale-95 transition-all shadow-sm"
+            disabled={!connected || isMuting}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-bad text-on-bad text-xs font-semibold hover:bg-bad/90 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all shadow-sm"
           >
-            <Icon name="volume_off" className="text-sm" />
-            <span>Bisukan Alarm</span>
+            <Icon name={isMuting ? 'hourglass_top' : 'volume_off'} className={`text-sm ${isMuting ? 'animate-spin' : ''}`} />
+            <span>{isMuting ? 'Membisukan...' : 'Bisukan Alarm'}</span>
           </button>
         </motion.div>
       )}

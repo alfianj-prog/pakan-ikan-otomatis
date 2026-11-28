@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { signOut } from 'firebase/auth'
@@ -12,7 +12,7 @@ import { useThemeStore } from '../stores/themeStore'
 import { DEVICE_PATH } from '../lib/constants'
 import { ConnectionBadge } from '../components/Badge'
 import { Icon } from '../components/Icon'
-import { sendCommand } from '../lib/commands'
+import { sendCommand, getSuccessToast } from '../lib/commands'
 
 interface NavItem {
   key: string
@@ -50,6 +50,7 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { setUser } = useAuthStore()
+  const [isMuting, setIsMuting] = useState(false)
 
   // Ref agar time sync & cleanup hanya dilakukan SATU KALI per sesi
   const timeSyncDone = useRef(false)
@@ -115,6 +116,7 @@ export function AppShell() {
   }
 
   function handleMuteAlarm() {
+    setIsMuting(true)
     window.dispatchEvent(
       new CustomEvent('toast', { detail: { message: 'Membisukan alarm...', type: 'info' } })
     )
@@ -122,13 +124,15 @@ export function AppShell() {
       type: 'mute',
       payload: {},
       onSuccess: () => {
+        setIsMuting(false)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: 'Alarm berhasil dibisukan', type: 'ok' } })
+          new CustomEvent('toast', { detail: { message: getSuccessToast('mute', {}), type: 'ok' } })
         )
       },
       onError: (err) => {
+        setIsMuting(false)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+          new CustomEvent('toast', { detail: { message: `Gagal membisukan: ${err}`, type: 'bad' } })
         )
       },
     })
@@ -203,11 +207,12 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={handleMuteAlarm}
+                  disabled={!connected || isMuting}
                   title="Bisukan Alarm Buzzer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-bad text-on-bad font-label text-xs font-semibold animate-pulse shadow-sm active:scale-95 transition-all"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-bad text-on-bad font-label text-xs font-semibold animate-pulse shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all"
                 >
-                  <Icon name="volume_off" className="text-sm" />
-                  <span className="hidden sm:inline">Bisukan Alarm</span>
+                  <Icon name={isMuting ? 'hourglass_top' : 'volume_off'} className={`text-sm ${isMuting ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">{isMuting ? 'Membisukan...' : 'Bisukan Alarm'}</span>
                 </button>
               )}
 

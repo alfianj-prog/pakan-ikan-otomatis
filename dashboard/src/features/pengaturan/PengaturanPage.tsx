@@ -34,6 +34,8 @@ export default function PengaturanPage() {
   const [phMax, setPhMax] = useState(settings.phMax)
   const [tMin, setTMin] = useState(settings.tMin)
   const [tMax, setTMax] = useState(settings.tMax)
+  const [alertDelaySec, setAlertDelaySec] = useState(settings.alertDelaySec || 30)
+  const [stableSec, setStableSec] = useState(settings.stableSec || 10)
   const [isSavingLimits, setIsSavingLimits] = useState(false)
 
   const [cal1, setCal1] = useState(7.0)
@@ -45,17 +47,32 @@ export default function PengaturanPage() {
     setPhMax(settings.phMax)
     setTMin(settings.tMin)
     setTMax(settings.tMax)
+    if (settings.alertDelaySec !== undefined) setAlertDelaySec(settings.alertDelaySec)
+    if (settings.stableSec !== undefined) setStableSec(settings.stableSec)
   }, [settings])
 
   function handleSaveLimits() {
     setIsSavingLimits(true)
     window.dispatchEvent(
-      new CustomEvent('toast', { detail: { message: 'Menyimpan batas air ke alat...', type: 'info' } })
+      new CustomEvent('toast', { detail: { message: 'Menyimpan batas air & respon alarm ke alat...', type: 'info' } })
     )
 
     sendCommand({
       type: 'settings',
-      payload: { phMin, phMax, tMin, tMax, phHy: settings.phHy, tHy: settings.tHy },
+      payload: {
+        phMin,
+        phMax,
+        tMin,
+        tMax,
+        phHy: settings.phHy,
+        tHy: settings.tHy,
+        alertDelaySec: Math.max(1, alertDelaySec),
+        stableSec: Math.max(1, stableSec),
+        valveMaxMin: settings.valveMaxMin,
+        apprMin: settings.apprMin,
+        realertMin: settings.realertMin,
+        buzzer: settings.buzzer,
+      },
       onSuccess: () => {
         setIsSavingLimits(false)
         window.dispatchEvent(
@@ -65,7 +82,7 @@ export default function PengaturanPage() {
       onError: (err) => {
         setIsSavingLimits(false)
         window.dispatchEvent(
-          new CustomEvent('toast', { detail: { message: `Gagal: ${err}`, type: 'bad' } })
+          new CustomEvent('toast', { detail: { message: `Gagal menyimpan: ${err}`, type: 'bad' } })
         )
       },
     })
@@ -76,8 +93,10 @@ export default function PengaturanPage() {
     setPhMax(settings.phMax)
     setTMin(settings.tMin)
     setTMax(settings.tMax)
+    setAlertDelaySec(settings.alertDelaySec || 30)
+    setStableSec(settings.stableSec || 10)
     window.dispatchEvent(
-      new CustomEvent('toast', { detail: { message: 'Batas air dikembalikan ke pengaturan awal', type: 'info' } })
+      new CustomEvent('toast', { detail: { message: 'Pengaturan batas air dikembalikan ke awal', type: 'info' } })
     )
   }
 
@@ -202,7 +221,7 @@ export default function PengaturanPage() {
         </div>
       </motion.article>
 
-      {/* Kartu Batas Air (Suhu & pH) */}
+      {/* Kartu Batas Air & Kecepatan Respon Otomatis */}
       <motion.article
         variants={fadeUp}
         whileHover={{ y: -2, transition: { type: 'spring', stiffness: 400, damping: 25 } }}
@@ -211,7 +230,7 @@ export default function PengaturanPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Icon name="tune" className="text-light-primary dark:text-dark-primary text-lg" />
-            <h2 className="font-title text-sm sm:text-title-md font-semibold text-light-on-surface dark:text-dark-on-surface">Ambang Batas Air</h2>
+            <h2 className="font-title text-sm sm:text-title-md font-semibold text-light-on-surface dark:text-dark-on-surface">Ambang Batas & Respon Otomatis</h2>
           </div>
           <button
             type="button"
@@ -262,6 +281,37 @@ export default function PengaturanPage() {
               className="min-h-[40px] sm:min-h-[44px] rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 font-mono text-xs sm:text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none transition-colors"
             />
           </label>
+          <label className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-xs sm:text-label-sm font-semibold text-light-primary dark:text-dark-primary">Tunda Alarm (dtk)</span>
+              <span className="text-[10px] text-ok dark:text-emerald-400 font-medium">Respon Cepat</span>
+            </div>
+            <input
+              type="number"
+              min={1}
+              max={600}
+              value={alertDelaySec}
+              onChange={(e) => setAlertDelaySec(Math.max(1, Number(e.target.value) || 1))}
+              className="min-h-[40px] sm:min-h-[44px] rounded border border-light-primary/50 dark:border-dark-primary/50 bg-light-surface dark:bg-dark-surface px-3 font-mono text-xs sm:text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none transition-colors font-bold"
+            />
+            <span className="text-[10.5px] text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 leading-tight">
+              Jeda deteksi sebelum valve buka otomatis (saran: 3-5 dtk agar instan).
+            </span>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-xs sm:text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Waktu Stabil (dtk)</span>
+            <input
+              type="number"
+              min={1}
+              max={600}
+              value={stableSec}
+              onChange={(e) => setStableSec(Math.max(1, Number(e.target.value) || 1))}
+              className="min-h-[40px] sm:min-h-[44px] rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 font-mono text-xs sm:text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none transition-colors"
+            />
+            <span className="text-[10.5px] text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 leading-tight">
+              Waktu air harus normal sebelum valve menutup kembali.
+            </span>
+          </label>
         </div>
         <footer className="flex justify-end pt-1">
           <motion.button
@@ -272,8 +322,8 @@ export default function PengaturanPage() {
             disabled={!connected || isSavingLimits}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[40px] sm:min-h-[44px] px-6 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-xs sm:text-label-lg font-semibold disabled:opacity-50 disabled:pointer-events-none transition-all shadow-sm"
           >
-            <Icon name="save" className="text-base" />
-            <span>{isSavingLimits ? 'Menyimpan...' : 'Simpan Batas Air'}</span>
+            <Icon name={isSavingLimits ? 'hourglass_top' : 'save'} className={`text-base ${isSavingLimits ? 'animate-spin' : ''}`} />
+            <span>{isSavingLimits ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
           </motion.button>
         </footer>
       </motion.article>
