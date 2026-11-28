@@ -9,16 +9,15 @@ import { Icon } from '../../components/Icon'
 
 const IS_SIM = import.meta.env.VITE_SIMULATION === 'true'
 
-function PondVisual() {
+function VisualBackground() {
   return (
-    <div className="absolute inset-0 overflow-hidden">
-      <img
-        src="/login-bg.jpg"
-        alt="Kolam ikan"
-        className="absolute inset-0 w-full h-full object-cover opacity-65"
+    <div className="absolute inset-0 overflow-hidden bg-gradient-to-br from-dark-surface-container-lowest via-dark-surface to-dark-surface-container-low">
+      <div
+        className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-dark-primary/10 blur-3xl pointer-events-none"
+        aria-hidden="true"
       />
       <div
-        className="absolute inset-0 bg-gradient-to-t from-dark-surface via-dark-surface/50 to-dark-surface/30"
+        className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-dark-primary/5 blur-3xl pointer-events-none"
         aria-hidden="true"
       />
     </div>
@@ -63,7 +62,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-2">
       <aside className="hidden lg:relative lg:flex lg:flex-col lg:justify-between p-gutter-xl bg-dark-surface-container-lowest overflow-hidden border-r border-light-outline-variant dark:border-dark-outline-variant">
-        <PondVisual />
+        <VisualBackground />
 
         <motion.div
           initial={{ opacity: 0, y: -20 }}
