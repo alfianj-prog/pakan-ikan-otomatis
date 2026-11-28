@@ -69,8 +69,9 @@ const unsigned long TEMP_READ_DELAY_MS = 800UL;
 const unsigned long TEMP_STALE_MS = 8000UL;
 const unsigned long SENSOR_FAULT_MS = 15000UL;
 const unsigned long VALVE_HARD_MS = 2400000UL;
-// Setelah alat menyala, valve siap merespon otomatis setelah jeda singkat 5 detik (stabilisasi sensor awal)
-const unsigned long VALVE_BOOT_GUARD_MS = 5000UL;
+// Setelah alat menyala, valve TIDAK boleh membuka otomatis selama jeda ini
+// (memberi waktu probe pH stabil dan mencegah pembukaan akibat bacaan awal).
+const unsigned long VALVE_BOOT_GUARD_MS = 60000UL;
 
 const int S1_TUTUP = 80;
 const int S1_BUKA = 50;
@@ -314,17 +315,22 @@ void motor1Off() {
   digitalWrite(PIN_MOTOR_IN4, LOW);
 }
 
-// Konfigurasi level logika modul relay 5V ke solenoid valve (NO / Active-HIGH):
-// - HIGH : Relay AKTIF / kontak terhubung -> Solenoid Valve MENYALA (Terbuka mengalirkan air)
-// - LOW  : Relay MATI  / kontak terputus  -> Solenoid Valve MATI (Tertutup rapat)
-#define RELAY_VALVE_OPEN  HIGH
-#define RELAY_VALVE_CLOSE LOW
+// Relay 5V Active LOW, kontak di Normally Open (NO):
+// - LOW  : Relay AKTIF -> COM ke NO tersambung -> Valve MENYALA (Terbuka)
+// - HIGH : Relay MATI  -> COM ke NO terputus  -> Valve MATI (Tertutup rapat)
+//
+// Pin relay dipakai dalam mode OPEN-DRAIN:
+// - digitalWrite(HIGH) = pin dilepas (high-Z); level 5V ditahan oleh rangkaian modul,
+//   sehingga HIGH 3,3V ESP32 tidak lagi "kurang tinggi" untuk melepas relay 5V.
+// - digitalWrite(LOW)  = pin ditarik ke GND -> relay aktif.
+#define RELAY_VALVE_OPEN  LOW
+#define RELAY_VALVE_CLOSE HIGH
 
-// Dipanggil paling awal di setup(): level LOW (valve mati) ditulis sebelum dan
-// sesudah pin dijadikan output, sehingga tidak ada lonjakan listrik yang membuka valve.
+// Dipanggil paling awal di setup(): level HIGH (valve mati) ditulis sebelum dan
+// sesudah pin dijadikan output open-drain, sehingga tidak ada level LOW yang sempat keluar.
 void initRelaySafe() {
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
-  pinMode(PIN_RELAY, OUTPUT);
+  pinMode(PIN_RELAY, OUTPUT_OPEN_DRAIN);
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   valveOn = false;
   valveManual = false;
@@ -335,7 +341,6 @@ void forceRelayOff() {
   digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   valveOn = false;
   valveManual = false;
-  lastFbStatusMs = 0;
 }
 
 void setRelay(bool on) {
@@ -350,7 +355,6 @@ void setRelay(bool on) {
     valveManual = false;
     digitalWrite(PIN_RELAY, RELAY_VALVE_CLOSE);
   }
-  lastFbStatusMs = 0; // Trigger sinkronisasi realtime ke Firebase & Web seketika
 }
 
 bool timeValid() {
@@ -685,7 +689,6 @@ void incidentLoop() {
         incidentSerial++;
         muted = false;
         valveLock = false;
-        valveManual = false; // Reset status manual agar pembukaan otomatis tidak terblokir
         apprRunning = false;
         apprCancelled = false;
         stableActive = false;
